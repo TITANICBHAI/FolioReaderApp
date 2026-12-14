@@ -3,7 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/folioreader_icon_1789368885671"
+        android:drawable="@drawable/icon_art"
         android:gravity="center" />
 </layer-list>
-
