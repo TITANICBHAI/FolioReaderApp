@@ -502,7 +502,25 @@ class ReaderView(
         }
         drawHandles(canvas, current)
         drawScroller(canvas, current)
+        excludeFromSystemGestures(current)
         requestWork(current)
+    }
+
+    /** Stops the edge "back" swipe from taking over drags of the scroll thumb or a selection handle. */
+    private fun excludeFromSystemGestures(current: PageLayout) {
+        val areas = ArrayList<Rect>(3)
+        if (hasThumb(current) && (draggingThumb || SystemClock.uptimeMillis() < indicatorUntil)) {
+            val y = thumbY(current).toInt()
+            areas.add(Rect(width - dp(32f).toInt(), y - dp(12f).toInt(), width, y + dp(60f).toInt()))
+        }
+        if (selectionStart != null) {
+            val reach = dp(24f).toInt()
+            for (start in booleanArrayOf(true, false)) {
+                val (x, y, _) = handleAnchor(current, start) ?: continue
+                areas.add(Rect(x.toInt() - reach, y.toInt() - reach, x.toInt() + reach, y.toInt() + reach))
+            }
+        }
+        if (areas != systemGestureExclusionRects) systemGestureExclusionRects = areas
     }
 
     private fun baseSize(current: PageLayout, page: Int): Pair<Int, Int> {

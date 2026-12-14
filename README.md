@@ -25,8 +25,8 @@ and helps you build a personal study list from the words you encounter.
 - Jetpack Compose and Material 3
 - Android Gradle Plugin 9.1.1
 - Gradle 9.3.1
-- Android API 35
-- Minimum Android API 26
+- Android API 36
+- Minimum Android 10 (API 29)
 - Room for local data
 - Hilt for dependency injection
 - ML Kit for OCR and translation

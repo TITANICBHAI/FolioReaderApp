@@ -131,6 +131,8 @@ fun buildLayout(
         .setAlignment(alignment)
         .setIncludePad(false)
         .setLineSpacing(0f, spacingMultiplier)
+        // Scripts that come from fallback fonts (Hindi, Tamil, Thai) need their own line height.
+        .setUseLineSpacingFromFallbacks(true)
     if (justify) builder.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
     return builder.build()
 }
