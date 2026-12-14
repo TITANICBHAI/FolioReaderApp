@@ -65,8 +65,10 @@ class EngineTest {
             assertEquals(3, pdf.pageCount)
             assertEquals(595f, pdf.width(0), 1f)
             assertEquals(842f, pdf.height(0), 1f)
-            // Page 2 is stored portrait and turned by 90 degrees.
-            assertEquals(842f, pdf.width(1), 1f)
+            // Page 2 is stored sideways and turned by 90 degrees, so it shows upright.
+            assertEquals(595f, pdf.width(1), 1f)
+            assertEquals(842f, pdf.height(1), 1f)
+            assertEquals(842f, pdf.width(2), 1f)
 
             val bitmap = Bitmap.createBitmap(595, 842, Bitmap.Config.ARGB_8888)
             assertEquals(PdfException.OK, pdf.render(0, bitmap, 0, 0, 595, 842))

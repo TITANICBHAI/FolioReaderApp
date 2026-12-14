@@ -69,7 +69,12 @@ jobs:
             "$build_tools/zipalign" -c -P 16 4 "$apk"
             rm -rf /tmp/apk && mkdir /tmp/apk && unzip -q "$apk" 'lib/*' -d /tmp/apk
             for lib in $(find /tmp/apk/lib -name '*.so' | sort); do
-              echo "${lib#/tmp/apk/} align: $(readelf -lW "$lib" | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')"
+              align=$(readelf -lW "$lib" | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')
+              echo "${lib#/tmp/apk/} align: $align"
+              # 16 KB pages only exist on 64-bit devices.
+              case "$lib" in
+                */arm64-v8a/*|*/x86_64/*) test "$align" = "0x4000 " ;;
+              esac
             done
             for abi in $(ls /tmp/apk/lib); do
               test -f "/tmp/apk/lib/$abi/libfolio.so"

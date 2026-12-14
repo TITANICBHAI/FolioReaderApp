@@ -144,6 +144,8 @@ android {
     includeInBundle = true
   }
   packaging {
+    // Libraries bring 32-bit x86 code that Folio does not build for; leave that CPU type out.
+    jniLibs { excludes += "lib/x86/**" }
     resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") }
   }
 }
