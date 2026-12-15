@@ -56,6 +56,7 @@ interface ReaderListener {
     fun onLink(link: PageLink)
     fun onSelection(action: SelectionAction, text: String, truncated: Boolean)
     fun onNoText()
+    fun onSelectionChanged(active: Boolean)
 }
 
 private const val MAX_ZOOM = 8f
@@ -247,12 +248,14 @@ class ReaderView(
     }
 
     fun clearSelection() {
+        val had = selectionStart != null
         selectionStart = null
         selectionEnd = null
         dragHandle = 0
         val mode = actionMode
         actionMode = null
         mode?.finish()
+        if (had) listener.onSelectionChanged(false)
         invalidate()
     }
 
@@ -747,6 +750,7 @@ class ReaderView(
         if (word.isEmpty()) return
         selectionStart = TextPoint(point.page, word.first)
         selectionEnd = TextPoint(point.page, word.last + 1)
+        listener.onSelectionChanged(true)
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         showActions()
         invalidate()

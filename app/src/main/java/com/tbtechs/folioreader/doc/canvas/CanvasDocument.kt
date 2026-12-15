@@ -32,6 +32,15 @@ abstract class CanvasDocument : Document {
     }
 
     @Synchronized
+    override fun draw(page: Int, canvas: Canvas) {
+        val content = page(page) ?: return
+        canvas.save()
+        canvas.scale(1f / UNITS, 1f / UNITS)
+        content.draw(canvas)
+        canvas.restore()
+    }
+
+    @Synchronized
     override fun textPage(page: Int): TextPage? {
         texts.get(page)?.let { return it }
         val content = page(page) ?: return null

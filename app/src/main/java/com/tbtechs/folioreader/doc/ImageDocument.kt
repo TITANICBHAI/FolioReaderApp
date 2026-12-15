@@ -25,6 +25,10 @@ class ImageDocument private constructor(private val image: Bitmap) : Document {
         return true
     }
 
+    override fun draw(page: Int, canvas: Canvas) {
+        canvas.drawBitmap(image, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+
     override fun textPage(page: Int): TextPage = TextPage.EMPTY
 
     override fun properties() = listOf("Size" to "${image.width} × ${image.height} pixels")

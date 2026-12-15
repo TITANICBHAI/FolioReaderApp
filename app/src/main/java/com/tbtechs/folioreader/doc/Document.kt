@@ -1,6 +1,7 @@
 package com.tbtechs.folioreader.doc
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.RectF
 import java.io.Closeable
 import java.text.BreakIterator
@@ -32,6 +33,9 @@ interface Document : Closeable {
 
     /** Asks a render running on another thread to give up. */
     fun cancelRender() {}
+
+    /** Draws the page in points, for printing. PDFs are printed from the file itself instead. */
+    fun draw(page: Int, canvas: Canvas) {}
 
     fun textPage(page: Int): TextPage?
     fun links(page: Int): List<PageLink> = emptyList()
