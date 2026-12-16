@@ -90,6 +90,44 @@ object DocumentOpener {
         else -> "This PDF is damaged and can't be opened."
     }
 
+    /** Opens a PDF for the tools. Throws [PdfException] (see [PdfException.needsPassword]), [UnsupportedFileException] or an IOException. */
+    fun openPdf(context: Context, uri: Uri, name: String, password: String? = null): PdfFile {
+        var temporary: File? = null
+        var descriptor: ParcelFileDescriptor? = null
+        try {
+            var pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: throw java.io.FileNotFoundException()
+            descriptor = pfd
+            if (!isSeekable(pfd)) {
+                temporary = copyToCache(context, pfd)
+                pfd.close()
+                pfd = ParcelFileDescriptor.open(temporary, ParcelFileDescriptor.MODE_READ_ONLY)
+                descriptor = pfd
+            }
+            val header = readHeader(pfd)
+            if (header.isEmpty()) throw UnsupportedFileException("This file is empty.")
+            if (sniff(header, name) != FileType.PDF) throw UnsupportedFileException("This isn't a PDF file.")
+            return PdfFile.open(pfd, password)
+        } finally {
+            try {
+                descriptor?.close()
+            } catch (ignored: IOException) {
+            }
+            temporary?.delete()
+        }
+    }
+
+    /** What to tell the person when [openPdf] or other file work fails. */
+    fun explain(e: Throwable): String = when (e) {
+        is PdfException -> if (e.needsPassword) "This PDF needs a password." else describe(e)
+        is UnsupportedFileException -> e.message.orEmpty()
+        is SecurityException -> "Folio can't read this file any more. Choose it again."
+        is java.io.FileNotFoundException -> "This file was moved or deleted."
+        is IOException -> "This file couldn't be read or written."
+        is OutOfMemoryError -> "There isn't enough memory for this. Try fewer or smaller files."
+        else -> "Something went wrong. The file may be damaged."
+    }
+
     private fun isSeekable(pfd: ParcelFileDescriptor): Boolean {
         if (pfd.statSize < 0) return false
         return try {

@@ -54,6 +54,12 @@ class Thumbnails(context: Context) {
     fun delete(uri: String) {
         file(uri).delete()
     }
+
+    fun totalBytes(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
+
+    fun clear() {
+        folder.listFiles()?.forEach { it.delete() }
+    }
 }
 
 /**
@@ -102,6 +108,10 @@ class Copies(private val context: Context) {
     }
 
     fun totalBytes(): Long = folder.listFiles()?.sumOf { it.length() } ?: 0L
+
+    fun clear() {
+        folder.listFiles()?.forEach { it.delete() }
+    }
 }
 
 /** The display name and size the file's provider reports; size is -1 when unknown. */

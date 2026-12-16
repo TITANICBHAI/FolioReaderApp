@@ -61,7 +61,7 @@ fun exifOrientation(path: String): Int = try {
     ExifInterface.ORIENTATION_NORMAL
 }
 
-private fun exifMatrix(orientation: Int) = Matrix().apply {
+internal fun exifMatrix(orientation: Int) = Matrix().apply {
     when (orientation) {
         ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
         ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
