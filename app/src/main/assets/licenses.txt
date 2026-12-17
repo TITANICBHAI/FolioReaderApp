@@ -3,6 +3,7 @@ Folio Reader uses the open-source software listed here.
 - PDFium (build 8179, from github.com/bblanchon/pdfium-binaries) and the libraries built into it
 - AndroidX, Jetpack Compose and the Kotlin libraries: Apache License 2.0
 - Material icons by Google: Apache License 2.0 (text: apache.org/licenses/LICENSE-2.0)
+- Outlines of PowerPoint's preset shapes: from Apache POI (Apache License 2.0), which reproduces the ECMA-376 definitions
 
 ========================================================================
 pdfium-binaries
@@ -2713,3 +2714,14 @@ zlib
   Comments) 1950 to 1952 at https://datatracker.ietf.org/doc/html/rfc1950
   (zlib format), rfc1951 (deflate format) and rfc1952 (gzip format).
 */
+
+========================================================================
+Preset shape outlines (presets.txt)
+========================================================================
+
+The outlines that PowerPoint's preset shapes are made of are taken from
+presetShapeDefinitions.xml in Apache POI (https://github.com/apache/poi),
+which is licensed under the Apache License, Version 2.0 (the text is given
+above) and reproduces the definitions published in ECMA-376. They were
+converted to a compact text form for this app; handle and connection point
+data were left out. Apache POI: Copyright The Apache Software Foundation.
