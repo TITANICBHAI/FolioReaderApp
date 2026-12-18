@@ -126,9 +126,14 @@ class OpcPackage private constructor(private val zip: ZipFile, private val index
     }
 
     /** The part the package's own relationships name as its main document. */
-    fun mainPart(): String? = relationships("").first("officeDocument")?.target
+    fun mainPart(): String? =
+        relationships("").first("officeDocument")?.target?.takeIf { has(it) }
+            ?: listOf("ppt/presentation.xml", "word/document.xml", "xl/workbook.xml").firstOrNull { has(it) }
 
     val entryCount: Int get() = index.size
+
+    /** The names of all parts, in lower case with forward slashes (see [normalize]). */
+    fun names(): Set<String> = index.keys
 
     override fun close() {
         try {

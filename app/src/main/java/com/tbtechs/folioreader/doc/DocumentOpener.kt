@@ -6,8 +6,10 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import com.tbtechs.folioreader.doc.pptx.PptxDocument
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
+import com.tbtechs.folioreader.office.OpcPackage
 import java.io.File
 import java.io.IOException
 
@@ -51,7 +53,11 @@ object DocumentOpener {
                     val file = temporary ?: copyToCache(context, pfd).also { temporary = it }
                     OpenResult.Success(TextDocument.open(file))
                 }
-                FileType.ZIP, FileType.OLE -> OpenResult.Failure("Office files are not supported yet.")
+                FileType.ZIP -> {
+                    val file = temporary ?: copyToCache(context, pfd).also { temporary = it }
+                    openPackage(context, file)
+                }
+                FileType.OLE -> OpenResult.Failure("This is an older or password protected Office file, which Folio can't open yet.")
                 FileType.UNKNOWN -> OpenResult.Failure("This type of file isn't supported.")
             }
         } catch (e: PdfException) {
@@ -80,6 +86,33 @@ object DocumentOpener {
             }
             // Readers keep what they need open, so the copy can be removed right away.
             temporary?.delete()
+        }
+    }
+
+    /** A zip file: an Office document if it is one, otherwise something Folio can't read. */
+    private fun openPackage(context: Context, file: File): OpenResult {
+        val pkg = try {
+            OpcPackage.open(file)
+        } catch (e: IOException) {
+            return OpenResult.Failure("This file is damaged, or it is a compressed file that Folio can't read.")
+        }
+        var owned = false
+        try {
+            val main = pkg.mainPart()
+            return when {
+                main != null && main.startsWith("ppt/") -> {
+                    owned = true
+                    OpenResult.Success(PptxDocument.open(context, pkg))
+                }
+                main != null && main.startsWith("word/") -> OpenResult.Failure("Word documents can't be opened yet.")
+                main != null && main.startsWith("xl/") -> OpenResult.Failure("Spreadsheets can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
+                pkg.has("mimetype") && String(pkg.bytes("mimetype", 512) ?: ByteArray(0), Charsets.US_ASCII).startsWith("application/epub") ->
+                    OpenResult.Failure("E-books can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
+                pkg.has("mimetype") -> OpenResult.Failure("OpenDocument files can't be opened yet. Save the file as PowerPoint or PDF first.")
+                else -> OpenResult.Failure("This type of file isn't supported.")
+            }
+        } finally {
+            if (!owned) pkg.close()
         }
     }
 
