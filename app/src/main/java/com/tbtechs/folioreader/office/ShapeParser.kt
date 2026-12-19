@@ -114,6 +114,9 @@ internal class ShapeParser(
     }
 
     private fun group(grp: XmlNode, map: GroupMap, depth: Int) {
+        // Hiding a group hides everything in it.
+        val cNv = grp.child("nvGrpSpPr")?.child("cNvPr")
+        if (cNv != null && cNv.bool("hidden")) return
         val frame = grp.child("grpSpPr")?.child("xfrm")
         val own = frame?.let { xfrmFrom(it) }
         if (frame == null || own == null) {
@@ -216,7 +219,8 @@ internal class ShapeParser(
         }
         val isTitle = phType == "title" || phType == "ctrTitle"
         if (isTitle && title == null) {
-            val t = text?.plainText()?.trim()
+            // Paragraphs of a title read as one line, the same way PptxReader.title() joins them.
+            val t = text?.plainText()?.replace('\n', ' ')?.trim()
             if (!t.isNullOrEmpty()) title = t
         }
         count++

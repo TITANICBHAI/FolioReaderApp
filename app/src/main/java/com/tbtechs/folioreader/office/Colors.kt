@@ -25,6 +25,8 @@ object ColorMath {
         if (text == null) return null
         val hex = text.trim().removePrefix("#")
         if (hex.length != 6) return null
+        // toIntOrNull alone would also take a sign ("-12345"), which is not a colour.
+        for (ch in hex) if (ch !in '0'..'9' && ch !in 'a'..'f' && ch !in 'A'..'F') return null
         val v = hex.toIntOrNull(16) ?: return null
         return 0xFF000000.toInt() or v
     }

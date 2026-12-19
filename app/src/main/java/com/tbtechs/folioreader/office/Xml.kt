@@ -39,17 +39,18 @@ class XmlNode internal constructor(val name: String, val ns: String, private val
 
     fun int(key: String): Int? {
         val v = attr(key) ?: return null
-        return v.toIntOrNull() ?: v.toDoubleOrNull()?.toInt()
+        return v.toIntOrNull() ?: v.toDoubleOrNull()?.takeIf { it.isFinite() }?.toInt()
     }
 
     fun long(key: String): Long? {
         val v = attr(key) ?: return null
-        return v.toLongOrNull() ?: v.toDoubleOrNull()?.toLong()
+        return v.toLongOrNull() ?: v.toDoubleOrNull()?.takeIf { it.isFinite() }?.toLong()
     }
 
-    fun double(key: String): Double? = attr(key)?.toDoubleOrNull()
+    // "NaN" and "1e999" parse as numbers, but nothing in an Office file can mean them.
+    fun double(key: String): Double? = attr(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    fun float(key: String): Float? = attr(key)?.toFloatOrNull()
+    fun float(key: String): Float? = attr(key)?.toFloatOrNull()?.takeIf { it.isFinite() }
 
     fun bool(key: String, default: Boolean = false): Boolean = when (attr(key)) {
         "1", "true", "on" -> true
@@ -149,12 +150,28 @@ private class XmlParser(private val s: String) {
     private val prefixes = ArrayList<String>()
     private val uris = ArrayList<String>()
 
+    private var root: XmlNode? = null
+    private val stack = ArrayList<XmlFrame>()
+
     fun document(): XmlNode {
-        var root: XmlNode? = null
-        val stack = ArrayList<XmlFrame>()
+        try {
+            readNodes()
+        } catch (e: XmlException) {
+            // A file that stops in the middle of a tag is a truncated file: keep what came before the cut.
+            if (root == null || e.message?.startsWith("Unterminated") != true) throw e
+        }
+        // A truncated file keeps what was read before the cut.
+        while (stack.isNotEmpty()) close(stack)
+        return root ?: throw XmlException("No root element")
+    }
+
+    private fun readNodes() {
         while (i < n) {
             val lt = s.indexOf('<', i)
-            if (lt < 0) break
+            if (lt < 0) {
+                if (stack.isNotEmpty()) text(stack[stack.size - 1], i, n)
+                return
+            }
             if (stack.isNotEmpty() && lt > i) text(stack[stack.size - 1], i, lt)
             i = lt
             if (s.startsWith("<!--", i)) {
@@ -178,21 +195,18 @@ private class XmlParser(private val s: String) {
                 i = end + 1
                 if (stack.isEmpty()) throw XmlException("Unexpected end tag")
                 close(stack)
-                if (stack.isEmpty() && root != null) return root
+                if (stack.isEmpty()) return
             } else {
-                if (stack.isEmpty() && root != null) break
+                if (stack.isEmpty() && root != null) return
                 val frame = open(stack)
                 if (root == null) root = frame.node
                 stack.add(frame)
                 if (selfClosed) {
                     close(stack)
-                    if (stack.isEmpty()) return frame.node
+                    if (stack.isEmpty()) return
                 }
             }
         }
-        // A truncated file keeps what was read before the cut.
-        while (stack.isNotEmpty()) close(stack)
-        return root ?: throw XmlException("No root element")
     }
 
     private fun skipTo(end: String, skip: Int) {

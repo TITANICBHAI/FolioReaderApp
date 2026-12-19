@@ -288,10 +288,10 @@ object Geometry {
         val tr: Float
         val tb: Float
         if (rect != null && rect.size == 4) {
-            tl = (ctx.value(rect[0]) / EMU_PER_UNIT).toFloat()
-            tt = (ctx.value(rect[1]) / EMU_PER_UNIT).toFloat()
-            tr = (ctx.value(rect[2]) / EMU_PER_UNIT).toFloat()
-            tb = (ctx.value(rect[3]) / EMU_PER_UNIT).toFloat()
+            tl = limited(ctx.value(rect[0]) / EMU_PER_UNIT)
+            tt = limited(ctx.value(rect[1]) / EMU_PER_UNIT)
+            tr = limited(ctx.value(rect[2]) / EMU_PER_UNIT)
+            tb = limited(ctx.value(rect[3]) / EMU_PER_UNIT)
         } else {
             tl = 0f
             tt = 0f
@@ -320,8 +320,8 @@ object Geometry {
 
         fun addPoint(x: Double, y: Double) {
             if (ptCount + 2 > pts.size) pts = pts.copyOf(pts.size * 2)
-            pts[ptCount++] = (x * sx).toFloat()
-            pts[ptCount++] = (y * sy).toFloat()
+            pts[ptCount++] = limited(x * sx)
+            pts[ptCount++] = limited(y * sy)
         }
 
         var cx = 0.0
@@ -360,8 +360,9 @@ object Geometry {
                 'A' -> if (a.size >= 4) {
                     val rx = ctx.value(a[0])
                     val ry = ctx.value(a[1])
-                    val start = ctx.value(a[2]) / 60000.0 * PI / 180.0
-                    val sweep = ctx.value(a[3]) / 60000.0 * PI / 180.0
+                    // A file can name any angle; one full turn is the most an arc can use.
+                    val start = (ctx.value(a[2]) / 60000.0 * PI / 180.0) % (2.0 * PI)
+                    val sweep = (ctx.value(a[3]) / 60000.0 * PI / 180.0).coerceIn(-2.0 * PI, 2.0 * PI)
                     if (rx > 0.0 && ry > 0.0 && sweep != 0.0) {
                         // Angles in the file are visual angles; the curve needs the matching parametric ones.
                         val t0 = parametric(start, rx, ry)
@@ -399,6 +400,11 @@ object Geometry {
         return GeoPath(ops.copyOf(opCount), pts.copyOf(ptCount), def.fill, def.stroke)
     }
 
+    /** Nothing a slide can show lies further than this (in layout units) from the shape; absurd values are cut back. */
+    private const val LIMIT = 2.0e6
+
+    private fun limited(v: Double): Float = if (v.isNaN()) 0f else v.coerceIn(-LIMIT, LIMIT).toFloat()
+
     /** The parametric angle of the point of an ellipse that is seen at [visual] from its centre. */
     private fun parametric(visual: Double, rx: Double, ry: Double): Double {
         val base = atan2(rx * sin(visual), ry * cos(visual))
@@ -416,7 +422,7 @@ object Geometry {
             if (token == null || token.isEmpty()) return 0.0
             val c = token[0]
             if (c == '-' || c == '.' || (c in '0'..'9' && !isBuiltinName(token))) {
-                token.toDoubleOrNull()?.let { return it }
+                token.toDoubleOrNull()?.let { return if (it.isFinite()) it else 0.0 }
             }
             vars[token]?.let { return it }
             val b = builtin(token)
@@ -468,7 +474,7 @@ object Geometry {
             val x = value(parts.getOrNull(1))
             val y = value(parts.getOrNull(2))
             val z = value(parts.getOrNull(3))
-            return when (parts[0]) {
+            val result = when (parts[0]) {
                 "val" -> x
                 "*/" -> if (z == 0.0) 0.0 else x * y / z
                 "+-" -> x + y - z
@@ -488,6 +494,8 @@ object Geometry {
                 "sat2" -> x * sin(atan2(z, y))
                 else -> 0.0
             }
+            // Huge or undefined results (a file can say anything) must not spread through the outline.
+            return if (result.isFinite()) result else 0.0
         }
     }
 }
