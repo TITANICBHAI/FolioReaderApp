@@ -2,6 +2,9 @@ package com.tbtechs.folioreader.office
 
 private const val MAX_PARAGRAPHS = 3000
 
+/** A number from a file, or null when it is missing or not an ordinary number ("NaN" and "1e999" parse, but mean nothing). */
+private fun number(text: String?): Float? = text?.toFloatOrNull()?.takeIf { it.isFinite() }
+
 private val LEVELS = arrayOf(
     "lvl1pPr", "lvl2pPr", "lvl3pPr", "lvl4pPr", "lvl5pPr", "lvl6pPr", "lvl7pPr", "lvl8pPr", "lvl9pPr",
 )
@@ -98,7 +101,8 @@ internal class TextParser(
             return null
         }
 
-        fun points(key: String, default: Double): Float = ((attr(key)?.toDoubleOrNull() ?: default) / 12700.0).toFloat()
+        fun points(key: String, default: Double): Float =
+            (((attr(key)?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: default) / 12700.0).coerceIn(-10000.0, 10000.0)).toFloat()
 
         var autofit = 0
         var fontScale = 1f
@@ -127,7 +131,7 @@ internal class TextParser(
         return BodyStyle(
             points("lIns", 91440.0), points("tIns", 45720.0), points("rIns", 91440.0), points("bIns", 45720.0),
             anchor, attr("anchorCtr") == "1", attr("wrap") != "none", attr("vert") ?: "horz",
-            (attr("rot")?.toFloatOrNull() ?: 0f) / 60000f,
+            (number(attr("rot")) ?: 0f) / 60000f,
             autofit, fontScale.coerceIn(0.1f, 1f), lineReduction.coerceIn(0f, 0.5f),
             (attr("numCol")?.toIntOrNull() ?: 1).coerceIn(1, 16), points("spcCol", 0.0),
         )
@@ -188,20 +192,20 @@ internal class TextParser(
             val percent = spacing.child("spcPct")?.float("val")
             val points = spacing.child("spcPts")?.float("val")
             if (percent != null) {
-                lineSpacing = percent / 100000f
+                lineSpacing = (percent / 100000f).coerceIn(0.1f, 10f)
             } else if (points != null) {
-                lineSpacingPoints = points / 100f
+                lineSpacingPoints = (points / 100f).coerceIn(0f, 1584f)
                 lineSpacing = 0f
             }
         }
         fun space(name: String): Float {
             val el = firstChild(pNodes, name) ?: return 0f
             val percent = el.child("spcPct")?.float("val")
-            if (percent != null) return -(percent / 100000f)
+            if (percent != null) return -((percent / 100000f).coerceIn(0f, 10f))
             val points = el.child("spcPts")?.float("val")
-            return if (points != null) points / 100f else 0f
+            return if (points != null) (points / 100f).coerceIn(0f, 1584f) else 0f
         }
-        fun emu(key: String): Float = (firstAttr(pNodes, key)?.toFloatOrNull() ?: 0f) / 12700f
+        fun emu(key: String): Float = ((number(firstAttr(pNodes, key)) ?: 0f) / 12700f).coerceIn(-5000f, 5000f)
 
         val align = when (firstAttr(pNodes, "algn")) {
             "ctr" -> 1
@@ -229,7 +233,7 @@ internal class TextParser(
         val style = ParaStyle(
             level, emu("marL"), emu("marR"), emu("indent"), align, firstAttr(pNodes, "rtl") == "1",
             lineSpacing, lineSpacingPoints, space("spcBef"), space("spcAft"), bullet,
-            (firstAttr(pNodes, "defTabSz")?.toFloatOrNull() ?: 914400f) / 12700f,
+            ((number(firstAttr(pNodes, "defTabSz")) ?: 914400f) / 12700f).coerceIn(1f, 5000f),
         )
         return TextParagraph(style, runs, endStyle)
     }
@@ -291,7 +295,7 @@ internal class TextParser(
         }
         nodes.addAll(defNodes)
 
-        val size = (attrOf(nodes, own, "sz", null)?.toFloatOrNull() ?: 1800f) / 100f
+        val size = (number(attrOf(nodes, own, "sz", null)) ?: 1800f) / 100f
         val boldValue = attrOf(nodes, own, "b", defaults?.bold?.let { if (it) "1" else "0" })
         val italicValue = attrOf(nodes, own, "i", defaults?.italic?.let { if (it) "1" else "0" })
         val underlineValue = attrOf(nodes, own, "u", null)
@@ -320,13 +324,13 @@ internal class TextParser(
         }
         val color = if (hyperlink) hyperlinkColor else (colorOf(nodes, own, defaults?.color) ?: 0xFF000000.toInt())
         return RunStyle(
-            size = if (size > 0f) size else 18f,
+            size = if (size > 0f) size.coerceAtMost(4000f) else 18f,
             bold = boldValue == "1" || boldValue == "true",
             italic = italicValue == "1" || italicValue == "true",
             underline = hyperlink || (underlineValue != null && underlineValue != "none"),
             strike = strikeValue == "sngStrike" || strikeValue == "dblStrike",
-            baseline = (attrOf(nodes, own, "baseline", null)?.toFloatOrNull() ?: 0f) / 100000f,
-            spacing = (attrOf(nodes, own, "spc", null)?.toFloatOrNull() ?: 0f) / 100f,
+            baseline = ((number(attrOf(nodes, own, "baseline", null)) ?: 0f) / 100000f).coerceIn(-5f, 5f),
+            spacing = ((number(attrOf(nodes, own, "spc", null)) ?: 0f) / 100f).coerceIn(-1000f, 1000f),
             color = color,
             font = font ?: "",
             caps = when (attrOf(nodes, own, "cap", null)) {

@@ -170,3 +170,11 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// A failing unit test shows its whole message in the build log, not only the name of the test.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+  }
+}

@@ -40,6 +40,10 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
+      - name: Unit test counts
+        if: always()
+        run: python3 .github/scripts/test-summary.py app/build/test-results/testDebugUnitTest | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Build debug and release
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/ci-release.jks
