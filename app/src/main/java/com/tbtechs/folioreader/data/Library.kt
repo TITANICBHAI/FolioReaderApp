@@ -31,6 +31,8 @@ data class LibraryEntry(
     /** File name of a private copy, kept when the original cannot be reopened later. */
     val copy: String? = null,
     val bookmarks: List<Bookmark> = emptyList(),
+    /** The screen orientation chosen for this file; null until the person chooses, which means the default. */
+    val orientation: ScreenOrientation? = null,
 ) {
     /** Starred and bookmarked files are never pushed out by newer ones. */
     val pinned get() = starred || bookmarks.isNotEmpty()
@@ -169,6 +171,7 @@ class Library(private val context: Context) {
         .put("pages", entry.pageCount)
         .put("starred", entry.starred)
         .putOpt("copy", entry.copy)
+        .putOpt("orientation", entry.orientation?.name)
         .put("bookmarks", JSONArray(entry.bookmarks.map { JSONObject().put("page", it.page).put("label", it.label) }))
 
     private fun fromJson(json: JSONObject): LibraryEntry {
@@ -185,6 +188,7 @@ class Library(private val context: Context) {
             pageCount = json.optInt("pages"),
             starred = json.optBoolean("starred"),
             copy = if (json.has("copy")) json.getString("copy") else null,
+            orientation = ScreenOrientation.of(json.optString("orientation")),
             bookmarks = if (marks == null) emptyList() else List(marks.length()) {
                 val mark = marks.getJSONObject(it)
                 Bookmark(mark.getInt("page"), mark.optString("label"))

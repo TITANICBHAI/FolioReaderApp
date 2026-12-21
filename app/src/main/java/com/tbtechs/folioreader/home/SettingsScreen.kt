@@ -34,10 +34,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.tbtechs.folioreader.data.Copies
+import com.tbtechs.folioreader.data.ScreenOrientation
 import com.tbtechs.folioreader.data.Settings
 import com.tbtechs.folioreader.data.ThemeChoice
 import com.tbtechs.folioreader.data.Thumbnails
 import com.tbtechs.folioreader.data.formatSize
+import com.tbtechs.folioreader.data.orientationChoiceApplies
 import com.tbtechs.folioreader.folio
 import com.tbtechs.folioreader.ui.Choices
 import com.tbtechs.folioreader.ui.SwitchRow
@@ -82,6 +84,19 @@ fun SettingsScreen(settings: Settings, modifier: Modifier = Modifier) {
                 listOf(PageColors.NORMAL to "Normal", PageColors.NIGHT to "Night", PageColors.SEPIA to "Sepia"),
                 settings.pageColors,
             ) { colors -> store.update { it.copy(pageColors = colors) } }
+
+            if (orientationChoiceApplies(context)) {
+                Heading("Screen orientation")
+                Choices(ScreenOrientation.entries.map { it to it.label }, settings.orientation) { choice ->
+                    store.update { it.copy(orientation = choice) }
+                }
+                Text(
+                    "Used for files you have not chosen an orientation for. Portrait and Landscape stay as they are " +
+                        "even when the phone's auto-rotate is off. To change it for one file, use View in the reader.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             SwitchRow("Keep screen on while reading", settings.keepScreenOn) { on ->
                 store.update { it.copy(keepScreenOn = on) }

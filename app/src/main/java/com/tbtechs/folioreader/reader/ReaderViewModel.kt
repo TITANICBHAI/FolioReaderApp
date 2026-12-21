@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tbtechs.folioreader.data.Bookmark
 import com.tbtechs.folioreader.data.Copies
+import com.tbtechs.folioreader.data.ScreenOrientation
 import com.tbtechs.folioreader.data.Thumbnails
 import com.tbtechs.folioreader.data.describeFile
 import com.tbtechs.folioreader.doc.Document
@@ -195,6 +196,14 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         val previews = Thumbnails(getApplication<Application>())
         if (document.pageCount == 0 || previews.file(uri).isFile) return
         renderThumbnail(document, 0, 240)?.let { previews.save(uri, it) }
+    }
+
+    /** The orientation chosen for this file, or else the default from Settings. */
+    val orientation: ScreenOrientation
+        get() = library.find(key)?.orientation ?: settings.settings.value.orientation
+
+    fun chooseOrientation(choice: ScreenOrientation) {
+        library.update(key) { it.copy(orientation = choice) }
     }
 
     fun savePosition(now: ReadingPosition) {

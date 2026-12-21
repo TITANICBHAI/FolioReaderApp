@@ -31,6 +31,8 @@ class ReaderActivity : ComponentActivity() {
             return
         }
         model.open(uri, intent.getStringExtra(EXTRA_NAME))
+        // Before anything is drawn, so that a file kept sideways does not open upright first.
+        requestedOrientation = model.orientation.flag
         setContent {
             val settings by model.settings.settings.collectAsStateWithLifecycle()
             FolioTheme(settings.theme) { ReaderScreen(this@ReaderActivity, model, settings) }

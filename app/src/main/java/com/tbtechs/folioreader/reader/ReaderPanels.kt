@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tbtechs.folioreader.R
 import com.tbtechs.folioreader.data.Bookmark
+import com.tbtechs.folioreader.data.ScreenOrientation
 import com.tbtechs.folioreader.data.Settings
 import com.tbtechs.folioreader.doc.Document
 import com.tbtechs.folioreader.doc.OutlineItem
@@ -235,8 +236,8 @@ private fun PageCell(
 fun ViewSheet(
     settings: Settings,
     onChange: ((Settings) -> Settings) -> Unit,
-    locked: Boolean,
-    onLock: (Boolean) -> Unit,
+    orientation: ScreenOrientation,
+    onOrientation: ((ScreenOrientation) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -255,7 +256,16 @@ fun ViewSheet(
                 settings.pageColors,
             ) { colors -> onChange { it.copy(pageColors = colors) } }
             SwitchRow("Keep screen on", settings.keepScreenOn) { on -> onChange { it.copy(keepScreenOn = on) } }
-            SwitchRow("Lock rotation", locked, onLock)
+            if (onOrientation != null) {
+                Text("Screen orientation", style = MaterialTheme.typography.titleSmall)
+                Choices(ScreenOrientation.entries.map { it to it.label }, orientation, onOrientation)
+                Text(
+                    "Portrait and Landscape stay as they are even when the phone's auto-rotate is off. " +
+                        "Remembered for this file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

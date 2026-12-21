@@ -6,7 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,8 +83,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbtechs.folioreader.R
+import com.tbtechs.folioreader.data.ScreenOrientation
 import com.tbtechs.folioreader.data.Settings
 import com.tbtechs.folioreader.data.formatSize
+import com.tbtechs.folioreader.data.orientationChoiceApplies
+import com.tbtechs.folioreader.doc.DocKind
 import com.tbtechs.folioreader.doc.Document
 import com.tbtechs.folioreader.doc.PageLink
 import com.tbtechs.folioreader.ui.BarAction
@@ -164,14 +168,17 @@ private fun DocumentScreen(
     val snackbar = remember { SnackbarHostState() }
     var chrome by rememberSaveable { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var locked by rememberSaveable { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var current by remember { mutableIntStateOf(model.position?.page ?: 0) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     var menu by remember { mutableStateOf(false) }
     val entries by model.entries.collectAsStateWithLifecycle()
-    val bookmarks = entries.firstOrNull { it.uri == model.key }?.bookmarks.orEmpty()
+    val entry = entries.firstOrNull { it.uri == model.key }
+    val bookmarks = entry?.bookmarks.orEmpty()
+    val chosenOrientation = entry?.orientation
+    val orientation = chosenOrientation ?: settings.orientation
+    val orientationApplies = orientationChoiceApplies(context)
     val speaker = model.speaker
 
     fun say(message: String) {
@@ -257,10 +264,7 @@ private fun DocumentScreen(
         if (settings.keepScreenOn) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    LaunchedEffect(locked) {
-        activity.requestedOrientation =
-            if (locked) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    }
+    LaunchedEffect(orientation) { activity.requestedOrientation = orientation.flag }
 
     val results = model.search
     LaunchedEffect(results.matches, results.current) {
@@ -283,7 +287,20 @@ private fun DocumentScreen(
         }
     }
     LaunchedEffect(document) {
-        document.notice?.let { snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long) }
+        val notice = document.notice
+        // Slides are small when held upright, so offer sideways once, the first time a slide show is opened.
+        val offerSideways = chosenOrientation == null && settings.orientation == ScreenOrientation.AUTO &&
+            document.kind == DocKind.SLIDES && orientationApplies &&
+            context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        if (notice != null) {
+            snackbar.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Long)
+        } else if (offerSideways) {
+            model.chooseOrientation(ScreenOrientation.AUTO)
+            val answer = snackbar.showSnackbar(
+                "Slides read best sideways.", actionLabel = "Landscape", duration = SnackbarDuration.Long,
+            )
+            if (answer == SnackbarResult.ActionPerformed) model.chooseOrientation(ScreenOrientation.LANDSCAPE)
+        }
     }
 
     BackHandler(enabled = searching) { closeSearch() }
@@ -458,8 +475,8 @@ private fun DocumentScreen(
         Panel.VIEW -> ViewSheet(
             settings = settings,
             onChange = { change -> model.settings.update(change) },
-            locked = locked,
-            onLock = { locked = it },
+            orientation = orientation,
+            onOrientation = if (orientationApplies) model::chooseOrientation else null,
             onDismiss = { panel = null },
         )
 
