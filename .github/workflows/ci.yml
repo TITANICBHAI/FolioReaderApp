@@ -133,12 +133,12 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon || (adb logcat -d AndroidRuntime:E DEBUG:F libc:F *:S | tail -300; exit 1)
+          script: bash .github/scripts/emulator-tests.sh
 
       - name: Show failures
         if: failure()
         run: |
-          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A25 '<failure' {} + | head -200 || true
+          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A80 '<failure' {} + | head -600 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
