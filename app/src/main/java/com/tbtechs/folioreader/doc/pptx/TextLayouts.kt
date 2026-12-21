@@ -77,14 +77,27 @@ private class RunSpan(
 /**
  * Line spacing the way PowerPoint does it: the extra room (or the lack of it) is above the line,
  * so that more spacing pushes the first line down and less spacing pulls it up.
+ *
+ * Android hands the metrics that a span left behind on one line to the next line of the same run
+ * of text. Without undoing that, every line would be stretched on top of the stretch of the line
+ * before it and the lines of a long paragraph would drift apart.
  */
 private class PowerPointLines(private val percent: Float, private val points: Float) : LineHeightSpan {
+    private var leftAscent = 0
+    private var leftShift = 0
+
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+        if (start == 0) leftShift = 0
+        if (leftShift != 0 && fm.ascent == leftAscent) fm.ascent += leftShift
+        leftShift = 0
         val natural = (fm.descent - fm.ascent).toFloat()
         val wanted = if (points > 0f) points else natural * percent
         if (wanted <= 0f || natural <= 0f) return
-        fm.ascent -= (wanted - natural).roundToInt()
+        val shift = (wanted - natural).roundToInt()
+        fm.ascent -= shift
         fm.top = min(fm.top, fm.ascent)
+        leftAscent = fm.ascent
+        leftShift = shift
     }
 }
 

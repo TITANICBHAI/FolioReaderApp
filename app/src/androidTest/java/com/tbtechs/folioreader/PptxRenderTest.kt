@@ -133,8 +133,8 @@ class PptxRenderTest {
         return count
     }
 
-    /** How many pixels of [a] differ visibly from the ones at the same place in [b]. */
-    private fun differing(a: Bitmap, b: Bitmap): Int {
+    /** How many pixels of [a] differ by more than [tolerance] in some colour from the ones at the same place in [b]. */
+    private fun differing(a: Bitmap, b: Bitmap, tolerance: Int = 8): Int {
         val w = a.width
         val h = a.height
         val first = IntArray(w * h)
@@ -142,8 +142,64 @@ class PptxRenderTest {
         a.getPixels(first, 0, w, 0, 0, w, h)
         b.getPixels(second, 0, w, 0, 0, w, h)
         var count = 0
-        for (i in first.indices) if (!near(first[i], second[i], 8)) count++
+        for (i in first.indices) if (!near(first[i], second[i], tolerance)) count++
         return count
+    }
+
+    /** Where [a] and [b] differ and by how much, in words, for a message. */
+    private fun worstDifference(a: Bitmap, b: Bitmap): String {
+        val w = a.width
+        val h = a.height
+        val first = IntArray(w * h)
+        val second = IntArray(w * h)
+        a.getPixels(first, 0, w, 0, 0, w, h)
+        b.getPixels(second, 0, w, 0, 0, w, h)
+        var worst = 0
+        var worstAt = 0
+        var left = w
+        var top = h
+        var right = -1
+        var bottom = -1
+        for (i in first.indices) {
+            val p = first[i]
+            val q = second[i]
+            val d = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+            if (d > 8) {
+                left = minOf(left, i % w)
+                right = maxOf(right, i % w)
+                top = minOf(top, i / w)
+                bottom = maxOf(bottom, i / w)
+            }
+            if (d > worst) {
+                worst = d
+                worstAt = i
+            }
+        }
+        if (right < 0) return "(no pixel differs by more than 8)"
+        return "(they differ in x $left to $right, y $top to $bottom; most at (${worstAt % w}, ${worstAt / w}) by $worst: " +
+            "${hex(first[worstAt])} against ${hex(second[worstAt])})"
+    }
+
+    /** The lowest row of ink of every line of text between [x0] and [x1], looking at the rows [y0] until [y1]. */
+    private fun lineBottoms(bitmap: Bitmap, x0: Int, x1: Int, y0: Int, y1: Int): List<Int> {
+        val bottoms = ArrayList<Int>()
+        val row = IntArray(x1 - x0)
+        var inLine = false
+        var last = y0
+        var blank = 0
+        for (y in y0 until minOf(y1, bitmap.height)) {
+            bitmap.getPixels(row, 0, row.size, x0, y, row.size, 1)
+            if (row.any { luma(it) < 128 }) {
+                inLine = true
+                last = y
+                blank = 0
+            } else if (inLine && ++blank >= 3) {
+                bottoms.add(last)
+                inLine = false
+            }
+        }
+        if (inLine) bottoms.add(last)
+        return bottoms
     }
 
     /** What is wrong with [bitmap] (a picture of a slide of [document]) according to [check], or null. */
@@ -355,12 +411,57 @@ class PptxRenderTest {
                 continue
             }
             val same = Bitmap.createBitmap(whole, 700, 500, 500, 400)
-            val wrong = differing(tile, same)
-            if (wrong > 200) problems.add("slide ${page + 1}: $wrong of 200000 pixels of the tile differ from the whole slide")
-            if (page == 3) show("tile-4", tile)
+            // Older versions of Android blend a stretched picture in sixteen steps from one pixel to the next, so
+            // where a small picture is stretched twenty times a sharp edge can move by one step between two ways of
+            // drawing it. A step is about 16 in a colour; anything bigger is a real difference.
+            val small = differing(tile, same, 8)
+            val wrong = differing(tile, same, 24)
+            Log.i(TAG, "INFO slide ${page + 1}: $small of 200000 tile pixels differ by more than 8, $wrong by more than 24")
+            if (wrong > 20) {
+                problems.add("slide ${page + 1}: $wrong of 200000 pixels of the tile differ from the whole slide ${worstDifference(tile, same)}")
+                show("tile-${page + 1}", tile)
+                show("whole-${page + 1}", same)
+            }
             whole.recycle()
         }
         fail(problems, "${problems.size} slides drew differently in a tile")
+    }
+
+    @Test
+    fun theLinesOfAColumnOfTextAreEvenlySpaced() {
+        // A paragraph of twelve short phrases in two columns: the lines of one column must be one line height apart.
+        val document = open("special.pptx")
+        val bitmap = draw(document, 0, 2000)
+        show("special-columns", bitmap)
+        val problems = ArrayList<String>()
+        for ((name, left, right) in listOf(Triple("left column", 230, 670), Triple("right column", 730, 1170))) {
+            val bottoms = lineBottoms(bitmap, left, right, 690, 1140)
+            val pitches = bottoms.zipWithNext { a, b -> b - a }
+            Log.i(TAG, "INFO $name: lines end at $bottoms, so they are $pitches apart")
+            if (bottoms.size < 3) {
+                problems.add("the $name has ${bottoms.size} lines of text, three or more were expected")
+            } else if (pitches.max() - pitches.min() > 2) {
+                problems.add("the $name has lines $pitches pixels apart; one line height each was expected")
+            }
+        }
+        fail(problems, "the lines of text are not evenly spaced")
+    }
+
+    @Test
+    fun aCroppedPictureHasNothingBlendedInAtItsEdges() {
+        // The cropped picture of slide 4 shows only the yellow quarter of a picture of four colours. Its first
+        // column and row must be yellow too, and not tinted by the quarters that were cut off next to them.
+        val document = open("render.pptx")
+        val bitmap = draw(document, 3, 1000)
+        val problems = ArrayList<String>()
+        val yellow = parse("FFC000")
+        for (i in 0 until 3) {
+            val left = bitmap.getPixel(255 + i, 130)
+            val top = bitmap.getPixel(355, 30 + i)
+            if (!near(left, yellow, 16)) problems.add("column ${i + 1} of the cropped picture is ${hex(left)}, not yellow")
+            if (!near(top, yellow, 16)) problems.add("row ${i + 1} of the cropped picture is ${hex(top)}, not yellow")
+        }
+        fail(problems, "the edges of a cropped picture are blended")
     }
 
     @Test
@@ -434,8 +535,9 @@ class PptxRenderTest {
             for (page in 0 until result.document.pageCount) {
                 try {
                     val bitmap = Bitmap.createBitmap(200, 150, Bitmap.Config.ARGB_8888)
-                    result.document.render(page, bitmap, 0, 0, 200, 150)
+                    if (!result.document.render(page, bitmap, 0, 0, 200, 150)) problems.add("slide ${page + 1} was not drawn")
                     result.document.textPage(page)
+                    result.document.links(page)
                 } catch (e: Throwable) {
                     problems.add("slide ${page + 1}: $e")
                 }

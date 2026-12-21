@@ -15,9 +15,16 @@ private const val MAX_PIXELS = 3_000_000L
  * never needs 160 MB.
  */
 internal class Pictures(private val pkg: OpcPackage) {
-    private class Key(val part: String, val side: Int) {
-        override fun equals(other: Any?) = other is Key && other.part == part && other.side == side
-        override fun hashCode() = part.hashCode() * 31 + side
+    /** A picture decoded for [side], or (with [w] and [h] set) a piece of one cut out at [x], [y]. */
+    private class Key(val part: String, val side: Int, val x: Int = 0, val y: Int = 0, val w: Int = 0, val h: Int = 0) {
+        override fun equals(other: Any?) =
+            other is Key && other.part == part && other.side == side && other.x == x && other.y == y && other.w == w && other.h == h
+
+        override fun hashCode(): Int {
+            var hash = part.hashCode()
+            for (v in intArrayOf(side, x, y, w, h)) hash = hash * 31 + v
+            return hash
+        }
     }
 
     private val cache = object : LruCache<Key, Bitmap>(budget()) {
@@ -61,6 +68,28 @@ internal class Pictures(private val pkg: OpcPackage) {
         }
         cache.put(key, decoded)
         return decoded
+    }
+
+    /**
+     * The pixels [x], [y], [width] x [height] of [bitmap] (the picture [part] as [get] returned it) as
+     * a bitmap of their own. Stretched on its own it never blends in the pixels next to the piece, which
+     * is what drawing a part of a bigger bitmap would do along the cut. Null if it can't be made.
+     */
+    @Synchronized
+    fun piece(part: String, bitmap: Bitmap, x: Int, y: Int, width: Int, height: Int): Bitmap? {
+        if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > bitmap.width || y + height > bitmap.height) return null
+        val key = Key(part, bitmap.width, x, y, width, height)
+        cache.get(key)?.let { return it }
+        val copy = try {
+            Bitmap.createBitmap(bitmap, x, y, width, height)
+        } catch (e: OutOfMemoryError) {
+            cache.evictAll()
+            null
+        } catch (e: RuntimeException) {
+            null
+        } ?: return null
+        cache.put(key, copy)
+        return copy
     }
 
     /** The size of the picture [part] in pixels as stored in the file (width, height), or null if it can't be read. */

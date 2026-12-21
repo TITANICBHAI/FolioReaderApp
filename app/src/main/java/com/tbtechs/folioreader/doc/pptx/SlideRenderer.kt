@@ -37,6 +37,7 @@ import com.tbtechs.folioreader.office.TableShape
 import com.tbtechs.folioreader.office.TextBody
 import com.tbtechs.folioreader.office.Xfrm
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -82,11 +83,33 @@ private class PictureDrawer(private val pictures: Pictures, private val mode: Re
         val dst = RectF(-cl / sw * w, -ct / sh * h, (1f - cl) / sw * w, (1f - ct) / sh * h)
         val side = ceil(max(dst.width(), dst.height()) * sharpness(canvas)).toInt().coerceIn(64, 2048)
         val bitmap = pictures.get(part, side) ?: return false
+        var shown = bitmap
+        var target = dst
+        if (cl > 0f || ct > 0f || cr > 0f || cb > 0f) {
+            // Stretching a bitmap blends in the pixels beside its edge, so a crop is cut out first
+            // (rounded outwards; the clip below trims what is left over) and drawn on its own.
+            val bw = bitmap.width
+            val bh = bitmap.height
+            val x0 = floor(max(cl, 0f) * bw).toInt().coerceIn(0, bw - 1)
+            val y0 = floor(max(ct, 0f) * bh).toInt().coerceIn(0, bh - 1)
+            val x1 = ceil((1f - max(cr, 0f)) * bw).toInt().coerceIn(x0 + 1, bw)
+            val y1 = ceil((1f - max(cb, 0f)) * bh).toInt().coerceIn(y0 + 1, bh)
+            if (x0 > 0 || y0 > 0 || x1 < bw || y1 < bh) {
+                val piece = pictures.piece(part, bitmap, x0, y0, x1 - x0, y1 - y0)
+                if (piece != null) {
+                    shown = piece
+                    target = RectF(
+                        (x0.toFloat() / bw - cl) / sw * w, (y0.toFloat() / bh - ct) / sh * h,
+                        (x1.toFloat() / bw - cl) / sw * w, (y1.toFloat() / bh - ct) / sh * h,
+                    )
+                }
+            }
+        }
         paint.alpha = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
         paint.colorFilter = if (grayscale) gray else null
         canvas.save()
         if (clip != null) canvas.clipPath(clip) else canvas.clipRect(0f, 0f, w, h)
-        canvas.drawBitmap(bitmap, null, dst, paint)
+        canvas.drawBitmap(shown, null, target, paint)
         canvas.restore()
         return true
     }

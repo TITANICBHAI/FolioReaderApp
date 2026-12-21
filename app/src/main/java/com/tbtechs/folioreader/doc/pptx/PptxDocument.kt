@@ -33,6 +33,8 @@ class PptxDocument private constructor(
 
     override fun buildPage(page: Int): CanvasPage = renderer.render(reader.slide(page))
 
+    override val damagedMessage: String get() = "This slide is damaged and can't be shown."
+
     /** Printing and saving as PDF draw pictures sharper and leave out blurred shadows. */
     @Synchronized
     override fun draw(page: Int, canvas: Canvas) {

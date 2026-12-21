@@ -118,7 +118,7 @@ internal class RenderWorker(
             } catch (e: OutOfMemoryError) {
                 pictures.evictAll()
                 (job as? Job.Picture)?.let { lock.withLock { failed.add(it.key) } }
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 Log.w("Folio", "Page work failed", e)
                 lock.withLock {
                     (job as? Job.Picture)?.let { failed.add(it.key) }

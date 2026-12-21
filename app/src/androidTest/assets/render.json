@@ -625,6 +625,24 @@
   {
    "kind": "pixel",
    "slide": 3,
+   "x": 2.555,
+   "y": 1.3,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "the first column of a cropped picture has nothing blended in from the part that was cut off"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 3.55,
+   "y": 0.305,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "and neither has its first row"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
    "x": 5.3,
    "y": 0.8,
    "rgb": "0070C0",
