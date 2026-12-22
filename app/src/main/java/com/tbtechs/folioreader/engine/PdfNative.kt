@@ -34,4 +34,5 @@ internal object PdfNative {
     external fun organize(handle: Long, order: IntArray, turns: IntArray, forceNew: Boolean, outFd: Int): Int
     external fun addJpegPage(handle: Long, jpegFd: Int, pageWidth: Float, pageHeight: Float, matrix: DoubleArray): Int
     external fun save(handle: Long, outFd: Int): Int
+    external fun savePlain(handle: Long, outFd: Int): Int
 }

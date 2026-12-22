@@ -96,5 +96,10 @@ int folio_organize(folio_doc *doc, const int *order, const int *turns, int count
 int folio_add_jpeg_page(folio_doc *doc, int jpeg_fd, float page_width, float page_height,
                         const double matrix[6]);
 int folio_save(folio_doc *doc, int out_fd);
+/*
+ * Writes the whole document without any password or restrictions, in the flat layout (a classic cross
+ * reference table, no object streams) that the pdfkit package rewrites from.
+ */
+int folio_save_plain(folio_doc *doc, int out_fd);
 
 #endif

@@ -94,15 +94,17 @@ static int write_block(FPDF_FILEWRITE *self, const void *data, unsigned long siz
     return 1;
 }
 
-static int save_to(FPDF_DOCUMENT doc, int fd) {
+static int save_with(FPDF_DOCUMENT doc, int fd, FPDF_DWORD flags) {
     fd_writer writer;
     writer.base.version = 1;
     writer.base.WriteBlock = write_block;
     writer.fd = fd;
     writer.failed = 0;
-    FPDF_BOOL ok = FPDF_SaveAsCopy(doc, &writer.base, FPDF_NO_INCREMENTAL);
+    FPDF_BOOL ok = FPDF_SaveAsCopy(doc, &writer.base, flags);
     return ok && !writer.failed ? FOLIO_OK : FOLIO_ERR_IO;
 }
+
+static int save_to(FPDF_DOCUMENT doc, int fd) { return save_with(doc, fd, FPDF_NO_INCREMENTAL); }
 
 /* ---- form environment --------------------------------------------------- */
 
@@ -813,4 +815,9 @@ int folio_add_jpeg_page(folio_doc *d, int jpeg_fd, float page_width, float page_
 int folio_save(folio_doc *d, int out_fd) {
     release_pages(d);
     return save_to(d->doc, out_fd);
+}
+
+int folio_save_plain(folio_doc *d, int out_fd) {
+    release_pages(d);
+    return save_with(d->doc, out_fd, FPDF_NO_INCREMENTAL | FPDF_REMOVE_SECURITY);
 }

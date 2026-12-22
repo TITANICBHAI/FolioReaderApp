@@ -260,3 +260,8 @@ EXPORT(jint, save)(JNIEnv *env, jobject self, jlong handle, jint out_fd) {
     (void)env; (void)self;
     return folio_save(as_doc(handle), out_fd);
 }
+
+EXPORT(jint, savePlain)(JNIEnv *env, jobject self, jlong handle, jint out_fd) {
+    (void)env; (void)self;
+    return folio_save_plain(as_doc(handle), out_fd);
+}

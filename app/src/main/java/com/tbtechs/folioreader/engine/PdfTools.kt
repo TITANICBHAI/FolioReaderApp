@@ -14,6 +14,14 @@ object PdfTools {
     }
 
     /**
+     * Writes a copy of [source] with no password or restrictions, laid out plainly enough for the pdfkit
+     * package to rewrite. The source must have been opened with its password if it has one.
+     */
+    fun savePlain(source: PdfFile, output: ParcelFileDescriptor) {
+        Pdfium.lock.withLock { PdfException.check(PdfNative.savePlain(source.requireHandle(), output.fd)) }
+    }
+
+    /**
      * Writes the pages in [order] (indices into [source]), each turned clockwise by [turns] quarter
      * turns. [forceNew] always writes a fresh file, which also removes encryption.
      * The source must not be used for reading afterwards.
