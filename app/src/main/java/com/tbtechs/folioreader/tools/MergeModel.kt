@@ -27,6 +27,9 @@ sealed interface Work {
     class Done(val saved: SavedPdf, val note: String? = null) : Work
 
     class Failed(val message: String) : Work
+
+    /** The work finished and there was nothing worth saving. */
+    class Unchanged(val message: String) : Work
 }
 
 data class MergeItem(

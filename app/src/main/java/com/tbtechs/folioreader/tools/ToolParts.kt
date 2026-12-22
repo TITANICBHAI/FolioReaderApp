@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class Tool { MERGE, ORGANIZE, PICTURES }
+enum class Tool { MERGE, ORGANIZE, PICTURES, COMPRESS }
 
 fun countOf(count: Int, one: String, many: String = one + "s") = if (count == 1) "1 $one" else "$count $many"
 
@@ -169,6 +169,12 @@ fun WorkHost(
                     TextButton(onClick = onDone) { Text("Done") }
                 }
             },
+        )
+        is Work.Unchanged -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Nothing to save") },
+            text = { Text(work.message) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
         )
         is Work.Failed -> AlertDialog(
             onDismissRequest = onDismiss,

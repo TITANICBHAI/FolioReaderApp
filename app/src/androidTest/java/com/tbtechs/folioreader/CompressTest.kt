@@ -1,18 +1,27 @@
 package com.tbtechs.folioreader
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.engine.ImagePdf
 import com.tbtechs.folioreader.engine.PdfFile
 import com.tbtechs.folioreader.engine.PdfShrink
 import com.tbtechs.folioreader.pdfkit.CompressSettings
+import com.tbtechs.folioreader.tools.CompressModel
+import com.tbtechs.folioreader.tools.CompressSource
+import com.tbtechs.folioreader.tools.Work
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -132,6 +141,54 @@ class CompressTest {
 
         val (strong, _) = shrink(source, CompressSettings.STRONG, "strong.pdf")
         assertTrue("strong ${strong.length()}, balanced ${balanced.length()}", strong.length() < balanced.length())
+    }
+
+    private fun finished(model: CompressModel): Work = runBlocking {
+        withTimeout(90_000) { model.work.first { it !is Work.Running && it !is Work.Idle } }
+    }
+
+    private fun opened(model: CompressModel, file: File): CompressSource = runBlocking {
+        model.open(Uri.fromFile(file))
+        withTimeout(90_000) { model.source.first { it !is CompressSource.Checking && it !is CompressSource.None } }
+    }
+
+    @Test
+    fun theCompressToolSavesASmallerCopyAndLeavesACompactFileAlone() {
+        val application = context.applicationContext as Application
+        val model = CompressModel(application)
+        val source = photoAndText()
+        val originalLength = source.length()
+        val ready = opened(model, source)
+        assertTrue(ready is CompressSource.Ready)
+        assertEquals(2, (ready as CompressSource.Ready).pages)
+
+        model.compress("compress-test")
+        val done = finished(model)
+        assertTrue("expected a saved file but got ${(done as? Work.Failed)?.message}", done is Work.Done)
+        val saved = (done as Work.Done).saved
+        try {
+            assertTrue(saved.size in 1 until originalLength / 5)
+            assertTrue(done.note.orEmpty().contains("smaller"))
+            DocumentOpener.openPdf(context, saved.uri, saved.name).use { assertEquals(2, it.pageCount) }
+            assertEquals("the original was changed", originalLength, source.length())
+        } finally {
+            context.contentResolver.delete(saved.uri, null, null)
+        }
+
+        // A file with nothing left to gain is reported, not saved again.
+        val words = File(folder, "words.pdf")
+        val document = PdfDocument()
+        val page = document.startPage(PdfDocument.PageInfo.Builder(612, 792, 1).create())
+        page.canvas.drawText("Only words", 72f, 72f, Paint().apply { textSize = 18f })
+        document.finishPage(page)
+        words.outputStream().use { document.writeTo(it) }
+        document.close()
+        val second = CompressModel(application)
+        assertTrue(opened(second, words) is CompressSource.Ready)
+        second.compress("compress-test-words")
+        val nothing = finished(second)
+        if (nothing is Work.Done) context.contentResolver.delete(nothing.saved.uri, null, null)
+        assertTrue("a text page was saved again", nothing is Work.Unchanged)
     }
 
     @Test

@@ -50,6 +50,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 R.drawable.ic_images, "Pictures to PDF",
                 "Make a PDF from photos, screenshots or scans.",
             ) { onOpen(Tool.PICTURES) }
+            ToolCard(
+                R.drawable.ic_compress, "Compress PDF",
+                "Make a PDF with pictures or scans much smaller.",
+            ) { onOpen(Tool.COMPRESS) }
             Text(
                 "Your files stay on this phone. Results are saved in your Downloads folder, inside “${PendingPdf.FOLDER}”.",
                 style = MaterialTheme.typography.bodySmall,
@@ -88,11 +92,13 @@ fun ToolHost(
     merge: MergeModel,
     organize: OrganizeModel,
     pictures: PicturesModel,
+    compress: CompressModel,
     onBack: () -> Unit,
 ) {
     when (tool) {
         Tool.MERGE -> MergeScreen(merge, onBack)
         Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
         Tool.PICTURES -> PicturesScreen(pictures, onBack)
+        Tool.COMPRESS -> CompressScreen(compress, onBack)
     }
 }
