@@ -36,6 +36,8 @@ data class Settings(
     val keepScreenOn: Boolean = false,
     /** For files that have no choice of their own. */
     val orientation: ScreenOrientation = ScreenOrientation.AUTO,
+    /** Set once the reader has suggested turning a slide show sideways, so that it never asks again. */
+    val sidewaysHintShown: Boolean = false,
 )
 
 class SettingsStore(context: Context) {
@@ -53,6 +55,7 @@ class SettingsStore(context: Context) {
             .putString("colors", next.pageColors.name)
             .putBoolean("keepScreenOn", next.keepScreenOn)
             .putString("orientation", next.orientation.name)
+            .putBoolean("sidewaysHintShown", next.sidewaysHintShown)
             .apply()
     }
 
@@ -62,6 +65,7 @@ class SettingsStore(context: Context) {
         pageColors = enumOf(preferences.getString("colors", null), PageColors.NORMAL),
         keepScreenOn = preferences.getBoolean("keepScreenOn", false),
         orientation = enumOf(preferences.getString("orientation", null), ScreenOrientation.AUTO),
+        sidewaysHintShown = preferences.getBoolean("sidewaysHintShown", false),
     )
 
     private inline fun <reified T : Enum<T>> enumOf(name: String?, fallback: T): T =

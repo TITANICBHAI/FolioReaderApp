@@ -288,14 +288,16 @@ private fun DocumentScreen(
     }
     LaunchedEffect(document) {
         val notice = document.notice
-        // Slides are small when held upright, so offer sideways once, the first time a slide show is opened.
-        val offerSideways = chosenOrientation == null && settings.orientation == ScreenOrientation.AUTO &&
+        // Slides are small when held upright, so suggest sideways once ever. It is only a suggestion: nothing is
+        // chosen for the file unless the person taps it.
+        val offerSideways = !settings.sidewaysHintShown &&
+            chosenOrientation == null && settings.orientation == ScreenOrientation.AUTO &&
             document.kind == DocKind.SLIDES && orientationApplies &&
             context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         if (notice != null) {
             snackbar.showSnackbar(notice, withDismissAction = true, duration = SnackbarDuration.Long)
         } else if (offerSideways) {
-            model.chooseOrientation(ScreenOrientation.AUTO)
+            model.settings.update { it.copy(sidewaysHintShown = true) }
             val answer = snackbar.showSnackbar(
                 "Slides read best sideways.", actionLabel = "Landscape", duration = SnackbarDuration.Long,
             )

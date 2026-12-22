@@ -1,5 +1,6 @@
 package com.tbtechs.folioreader
 
+import android.app.UiAutomation
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -15,6 +16,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,26 +58,39 @@ class OrientationTest {
         shell("settings put system accelerometer_rotation ${autoRotateBefore.takeIf { it.isNotEmpty() && it != "null" } ?: "0"}")
     }
 
-    /** With auto-rotate off, the phone stays the way it is set here: upright, or turned onto its side. */
+    /**
+     * With auto-rotate off, the phone stays the way it is set here: upright, or turned onto its side. This is what
+     * the phone's own rotation switch does, and unlike writing the settings it takes effect before it returns.
+     */
     private fun holdPhone(upright: Boolean) {
-        shell("settings put system user_rotation ${if (upright) 0 else 1}")
-        assertEquals(if (upright) "0" else "1", setting("user_rotation"))
+        val rotation = if (upright) UiAutomation.ROTATION_FREEZE_0 else UiAutomation.ROTATION_FREEZE_90
+        assertTrue("the emulator could not be turned", instrumentation.uiAutomation.setRotation(rotation))
+        instrumentation.waitForIdleSync()
+        assertEquals("0", setting("accelerometer_rotation"))
     }
 
     private class Opened(val scenario: ActivityScenario<ReaderActivity>, val key: String)
 
-    /** Opens a PDF in the reader, with the orientation already chosen for that file when [chosen] is given. */
-    private fun open(name: String, chosen: ScreenOrientation?): Opened {
+    /** A copy of the test file [asset] called [name], at an address the reader can open. */
+    private fun copyOf(asset: String, name: String): Uri {
         val file = File(context.cacheDir, "orientation-$name")
-        instrumentation.context.assets.open("basic.pdf").use { input -> file.outputStream().use { input.copyTo(it) } }
-        val uri = shareableCopy(context, Uri.fromFile(file), name)
+        instrumentation.context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
+        return shareableCopy(context, Uri.fromFile(file), name)
+    }
+
+    private fun launch(uri: Uri, name: String) =
+        Opened(ActivityScenario.launch(ReaderActivity.intent(context, uri, name)), uri.toString())
+
+    /** Opens a file in the reader, with the orientation already chosen for that file when [chosen] is given. */
+    private fun open(name: String, chosen: ScreenOrientation?, asset: String = "basic.pdf"): Opened {
+        val uri = copyOf(asset, name)
         val key = uri.toString()
         library.remove(key)
         if (chosen != null) {
-            library.opened(key, name, file.length(), "PDF", 3)
+            library.opened(key, name, File(context.cacheDir, "orientation-$name").length(), "PDF", 3)
             library.update(key) { it.copy(orientation = chosen) }
         }
-        return Opened(ActivityScenario.launch(ReaderActivity.intent(context, uri, name)), key)
+        return launch(uri, name)
     }
 
     private fun orientationOf(opened: Opened): Int {
@@ -109,7 +125,12 @@ class OrientationTest {
 
     private fun assertShown(opened: Opened, wanted: Int) {
         val got = waitFor(opened, wanted)
-        assertEquals("shown ${name(got)}", name(wanted), name(got))
+        if (got == wanted) return
+        var asked = 0
+        opened.scenario.onActivity { asked = it.requestedOrientation }
+        val system = shell("dumpsys window displays").lineSequence().map { it.trim() }
+            .filter { "otation" in it }.take(14).joinToString(" | ")
+        fail("shown ${name(got)}, wanted ${name(wanted)}; the reader asked for $asked; the system says: $system")
     }
 
     @Test
@@ -127,8 +148,14 @@ class OrientationTest {
 
     @Test
     fun autoFollowsHowThePhoneIsHeld() {
-        val upright = open("auto-upright.pdf", ScreenOrientation.AUTO)
-        upright.scenario.use { assertShown(upright, Configuration.ORIENTATION_PORTRAIT) }
+        val opened = open("auto.pdf", ScreenOrientation.AUTO)
+        opened.scenario.use {
+            assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
+            holdPhone(upright = false)
+            assertShown(opened, Configuration.ORIENTATION_LANDSCAPE)
+            holdPhone(upright = true)
+            assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
+        }
         holdPhone(upright = false)
         val sideways = open("auto-sideways.pdf", null)
         sideways.scenario.use { assertShown(sideways, Configuration.ORIENTATION_LANDSCAPE) }
@@ -146,8 +173,28 @@ class OrientationTest {
             }
             assertEquals(ScreenOrientation.LANDSCAPE, library.find(first.key)?.orientation)
         }
-        val again = open("kept.pdf", ScreenOrientation.LANDSCAPE)
+        // Opened again with nothing set up in between: the choice must come from what the reader kept.
+        val again = launch(Uri.parse(first.key), "kept.pdf")
         again.scenario.use { assertShown(again, Configuration.ORIENTATION_LANDSCAPE) }
+    }
+
+    @Test
+    fun theSidewaysSuggestionChoosesNothingForTheFile() {
+        val store = context.folio.settings
+        val before = store.settings.value
+        try {
+            store.update { it.copy(orientation = ScreenOrientation.AUTO, sidewaysHintShown = false) }
+            val opened = open("hint.pptx", null, "basic.pptx")
+            opened.scenario.use {
+                val deadline = System.currentTimeMillis() + 15_000
+                while (!store.settings.value.sidewaysHintShown && System.currentTimeMillis() < deadline) Thread.sleep(100)
+                assertTrue("sideways was never suggested", store.settings.value.sidewaysHintShown)
+                waitForEntry(opened.key)
+                assertNull(library.find(opened.key)?.orientation)
+            }
+        } finally {
+            store.update { it.copy(orientation = before.orientation, sidewaysHintShown = before.sidewaysHintShown) }
+        }
     }
 
     @Test
