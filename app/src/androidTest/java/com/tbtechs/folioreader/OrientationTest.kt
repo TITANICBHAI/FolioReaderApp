@@ -4,6 +4,7 @@ import android.app.UiAutomation
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,13 +61,26 @@ class OrientationTest {
 
     /**
      * With auto-rotate off, the phone stays the way it is set here: upright, or turned onto its side. This is what
-     * the phone's own rotation switch does, and unlike writing the settings it takes effect before it returns.
+     * the phone's own rotation switch does. The turn has to still be there a moment later: on Android 16 one has
+     * been seen to fall back to upright right after it was made, with no file on screen. Each time that happens it
+     * is logged and the turn is made again.
      */
     private fun holdPhone(upright: Boolean) {
         val rotation = if (upright) UiAutomation.ROTATION_FREEZE_0 else UiAutomation.ROTATION_FREEZE_90
-        assertTrue("the emulator could not be turned", instrumentation.uiAutomation.setRotation(rotation))
-        instrumentation.waitForIdleSync()
-        assertEquals("0", setting("accelerometer_rotation"))
+        val wanted = if (upright) "0" else "1"
+        var stored = ""
+        for (attempt in 1..5) {
+            assertTrue("the emulator could not be turned", instrumentation.uiAutomation.setRotation(rotation))
+            instrumentation.waitForIdleSync()
+            Thread.sleep(700)
+            stored = setting("user_rotation")
+            if (stored == wanted) {
+                assertEquals("0", setting("accelerometer_rotation"))
+                return
+            }
+            Log.i("FolioRender", "turn $attempt did not stay: wanted $wanted, the phone says $stored")
+        }
+        fail("the phone would not stay turned: wanted rotation $wanted, it says $stored")
     }
 
     private class Opened(val scenario: ActivityScenario<ReaderActivity>, val key: String)
