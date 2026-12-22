@@ -1,6 +1,7 @@
 package com.tbtechs.folioreader
 
 import android.app.UiAutomation
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -61,9 +62,8 @@ class OrientationTest {
 
     /**
      * With auto-rotate off, the phone stays the way it is set here: upright, or turned onto its side. This is what
-     * the phone's own rotation switch does. The turn has to still be there a moment later: on Android 16 one has
-     * been seen to fall back to upright right after it was made, with no file on screen. Each time that happens it
-     * is logged and the turn is made again.
+     * the phone's own rotation switch does. On the Android 16 emulator, starting a screen has been seen to put the
+     * phone back upright, so tests turn it after the file is open.
      */
     private fun holdPhone(upright: Boolean) {
         val rotation = if (upright) UiAutomation.ROTATION_FREEZE_0 else UiAutomation.ROTATION_FREEZE_90
@@ -157,7 +157,12 @@ class OrientationTest {
     fun portraitStaysPortraitEvenThoughThePhoneIsOnItsSideAndAutoRotateIsOff() {
         holdPhone(upright = false)
         val opened = open("portrait.pdf", ScreenOrientation.PORTRAIT)
-        opened.scenario.use { assertShown(opened, Configuration.ORIENTATION_PORTRAIT) }
+        opened.scenario.use {
+            assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
+            holdPhone(upright = false)
+            assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
+            assertEquals("the phone was not on its side", "1", setting("user_rotation"))
+        }
     }
 
     @Test
@@ -170,9 +175,17 @@ class OrientationTest {
             holdPhone(upright = true)
             assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
         }
+        // A file with no choice of its own asks the system for nothing, so it follows the phone too.
         holdPhone(upright = false)
-        val sideways = open("auto-sideways.pdf", null)
-        sideways.scenario.use { assertShown(sideways, Configuration.ORIENTATION_LANDSCAPE) }
+        val unchosen = open("auto-unchosen.pdf", null)
+        unchosen.scenario.use {
+            Log.i("FolioRender", "after opening sideways the phone says rotation ${setting("user_rotation")}")
+            unchosen.scenario.onActivity {
+                assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, it.requestedOrientation)
+            }
+            holdPhone(upright = false)
+            assertShown(unchosen, Configuration.ORIENTATION_LANDSCAPE)
+        }
     }
 
     @Test
