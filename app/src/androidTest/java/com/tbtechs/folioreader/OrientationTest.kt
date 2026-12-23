@@ -224,26 +224,28 @@ class OrientationTest {
         val store = context.folio.settings
         val before = store.settings.value
         try {
-            var suggested = false
-            var attempt = 0
-            // The suggestion is only made to a phone held upright, and it is decided once, as the file arrives. So
-            // if the emulator turned itself while the file was opening, open it again.
-            do {
-                attempt++
-                holdPhone(upright = true)
-                store.update { it.copy(orientation = ScreenOrientation.AUTO, sidewaysHintShown = false) }
-                val opened = open("hint.pptx", null, "basic.pptx")
-                opened.scenario.use {
-                    val deadline = System.currentTimeMillis() + 15_000
+            store.update { it.copy(orientation = ScreenOrientation.AUTO, sidewaysHintShown = false) }
+            val opened = open("hint.pptx", null, "basic.pptx")
+            opened.scenario.use { scenario ->
+                waitForEntry(opened.key)
+                fun suggested(within: Long): Boolean {
+                    val deadline = System.currentTimeMillis() + within
                     while (!store.settings.value.sidewaysHintShown && System.currentTimeMillis() < deadline) {
                         Thread.sleep(100)
                     }
-                    suggested = store.settings.value.sidewaysHintShown
-                    waitForEntry(opened.key)
-                    assertNull(library.find(opened.key)?.orientation)
+                    return store.settings.value.sidewaysHintShown
                 }
-            } while (!suggested && attempt < 3 && setting("user_rotation") != held)
-            assertTrue("sideways was never suggested", suggested)
+                fun seen() = "window ${name(orientationOf(opened))}, rotation ${setting("user_rotation")}"
+                // The suggestion is only made to a phone held upright, and decided as the file arrives. If the
+                // emulator was turned at that moment, hold it upright and have the screen built again.
+                if (!suggested(5_000)) {
+                    Log.i("FolioRender", "no suggestion at first: ${seen()}")
+                    assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
+                    scenario.recreate()
+                }
+                assertTrue("sideways was never suggested; ${seen()}", suggested(15_000))
+                assertNull(library.find(opened.key)?.orientation)
+            }
         } finally {
             store.update { it.copy(orientation = before.orientation, sidewaysHintShown = before.sidewaysHintShown) }
         }

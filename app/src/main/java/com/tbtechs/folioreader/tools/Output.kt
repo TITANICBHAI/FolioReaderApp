@@ -10,11 +10,21 @@ import android.provider.MediaStore
 import com.tbtechs.folioreader.data.describeFile
 import java.io.IOException
 
+const val PDF_TYPE = "application/pdf"
+const val TEXT_TYPE = "text/plain"
+
+private fun extensionFor(type: String) = when (type) {
+    "image/jpeg" -> "jpg"
+    "image/png" -> "png"
+    TEXT_TYPE -> "txt"
+    else -> "pdf"
+}
+
 /** A file the tools wrote into the Downloads folder. */
 class SavedPdf(val uri: Uri, val name: String, val size: Long)
 
 /**
- * A PDF being written into Downloads/Folio. It stays hidden from other apps until [commit], and
+ * A file being written into Downloads/Folio. It stays hidden from other apps until [commit], and
  * [abandon] removes it again if the work fails half way.
  */
 class PendingPdf private constructor(private val context: Context, private val uri: Uri) {
@@ -39,12 +49,16 @@ class PendingPdf private constructor(private val context: Context, private val u
     companion object {
         const val FOLDER = "Folio"
 
-        /** Starts a new file; the system adds a number to the name when the name is taken. */
-        fun create(context: Context, name: String): PendingPdf {
+        /**
+         * Starts a new file, inside the folder [folder] of Downloads/Folio when one is given; the system
+         * adds a number to the name when the name is taken.
+         */
+        fun create(context: Context, name: String, type: String = PDF_TYPE, folder: String? = null): PendingPdf {
+            val path = Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER + folder?.let { "/" + folderName(it) }.orEmpty()
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, pdfName(name))
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName(name, extensionFor(type)))
+                put(MediaStore.MediaColumns.MIME_TYPE, type)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -54,12 +68,19 @@ class PendingPdf private constructor(private val context: Context, private val u
     }
 }
 
-/** A file name the person typed, made safe and ending in .pdf. */
-fun pdfName(typed: String): String {
-    val cleaned = typed.replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_").trim().trim('.')
-    val stem = cleaned.removeSuffix(".pdf").removeSuffix(".PDF").trim().take(100).ifBlank { "Document" }
-    return "$stem.pdf"
+private fun cleanName(typed: String) =
+    typed.replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_").trim().trim('.')
+
+/** A file name the person typed, made safe and ending in .[extension]. */
+fun fileName(typed: String, extension: String): String {
+    val stem = cleanName(typed).removeSuffix(".$extension").removeSuffix(".${extension.uppercase()}")
+        .trim().take(100).ifBlank { "Document" }
+    return "$stem.$extension"
 }
+
+fun pdfName(typed: String): String = fileName(typed, "pdf")
+
+fun folderName(typed: String): String = cleanName(typed).take(100).trim().ifBlank { "Document" }
 
 /** The most data one tool run may hold in memory: PDF files are written only once complete. */
 fun memoryBudget(context: Context): Long {

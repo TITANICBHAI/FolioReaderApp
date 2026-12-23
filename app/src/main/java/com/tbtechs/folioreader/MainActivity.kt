@@ -23,10 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbtechs.folioreader.home.FilesScreen
 import com.tbtechs.folioreader.home.SettingsScreen
-import com.tbtechs.folioreader.tools.CompressModel
 import com.tbtechs.folioreader.tools.MergeModel
 import com.tbtechs.folioreader.tools.OrganizeModel
 import com.tbtechs.folioreader.tools.PicturesModel
@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
     private val merge: MergeModel by viewModels()
     private val organize: OrganizeModel by viewModels()
     private val pictures: PicturesModel by viewModels()
-    private val compress: CompressModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -67,7 +66,8 @@ class MainActivity : ComponentActivity() {
                 val tool by main.tool.collectAsStateWithLifecycle()
                 val open = tool
                 if (open != null) {
-                    ToolHost(open, merge, organize, pictures, compress) { main.tool.value = null }
+                    val models = ViewModelProvider(this)
+                    ToolHost(open, merge, organize, pictures, models) { main.tool.value = null }
                 } else {
                     BackHandler(enabled = tab != Tab.FILES) { main.tab.value = Tab.FILES }
                     Scaffold(

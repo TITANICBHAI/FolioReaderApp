@@ -17,7 +17,7 @@ import com.tbtechs.folioreader.engine.PdfFile
 import com.tbtechs.folioreader.engine.PdfShrink
 import com.tbtechs.folioreader.pdfkit.CompressSettings
 import com.tbtechs.folioreader.tools.CompressModel
-import com.tbtechs.folioreader.tools.CompressSource
+import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.Work
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -147,9 +147,9 @@ class CompressTest {
         withTimeout(90_000) { model.work.first { it !is Work.Running && it !is Work.Idle } }
     }
 
-    private fun opened(model: CompressModel, file: File): CompressSource = runBlocking {
+    private fun opened(model: CompressModel, file: File): Picked = runBlocking {
         model.open(Uri.fromFile(file))
-        withTimeout(90_000) { model.source.first { it !is CompressSource.Checking && it !is CompressSource.None } }
+        withTimeout(90_000) { model.source.first { it !is Picked.Checking && it !is Picked.None } }
     }
 
     @Test
@@ -159,8 +159,8 @@ class CompressTest {
         val source = photoAndText()
         val originalLength = source.length()
         val ready = opened(model, source)
-        assertTrue(ready is CompressSource.Ready)
-        assertEquals(2, (ready as CompressSource.Ready).pages)
+        assertTrue(ready is Picked.Ready)
+        assertEquals(2, (ready as Picked.Ready).pages)
 
         model.compress("compress-test")
         val done = finished(model)
@@ -181,7 +181,7 @@ class CompressTest {
 
         // A file the tool has already compressed has nothing left to gain: it is reported, not saved again.
         val second = CompressModel(application)
-        assertTrue(opened(second, again) is CompressSource.Ready)
+        assertTrue(opened(second, again) is Picked.Ready)
         second.compress("compress-test-again")
         val nothing = finished(second)
         if (nothing is Work.Done) {

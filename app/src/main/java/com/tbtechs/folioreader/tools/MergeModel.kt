@@ -26,6 +26,9 @@ sealed interface Work {
 
     class Done(val saved: SavedPdf, val note: String? = null) : Work
 
+    /** Several files at once, all in [folder] inside Downloads. */
+    class SavedMany(val count: Int, val folder: String, val note: String? = null) : Work
+
     class Failed(val message: String) : Work
 
     /** The work finished and there was nothing worth saving. */

@@ -106,7 +106,7 @@ fun printDocument(context: Context, name: String, document: Document, source: Ur
                         if (document.kind == DocKind.PDF) {
                             writePdf(application, source, password, output)
                         } else {
-                            drawPdf(document, output, cancellationSignal)
+                            drawPdf(document, output, stopped = { cancellationSignal?.isCanceled == true })
                         }
                     }
                     if (cancellationSignal?.isCanceled == true) {
@@ -156,11 +156,18 @@ private fun writePdf(context: Context, source: Uri, password: String?, output: O
     }
 }
 
-private fun drawPdf(document: Document, output: OutputStream, signal: CancellationSignal?) {
+/** Draws every page of [document] into a new PDF. Nothing is written if [stopped] turns true on the way. */
+internal fun drawPdf(
+    document: Document,
+    output: OutputStream,
+    stopped: () -> Boolean,
+    progress: (done: Int, total: Int) -> Unit = { _, _ -> },
+) {
     val pdf = PlatformPdf()
     try {
         for (index in 0 until document.pageCount) {
-            if (signal?.isCanceled == true) return
+            if (stopped()) return
+            progress(index, document.pageCount)
             val width = document.pageWidth(index)
             val height = document.pageHeight(index)
             // Keep pages no bigger than A4's long side; pictures can be thousands of points.

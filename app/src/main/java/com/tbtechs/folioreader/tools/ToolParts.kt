@@ -37,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.tbtechs.folioreader.R
 import com.tbtechs.folioreader.data.formatSize
 import com.tbtechs.folioreader.reader.ReaderActivity
+import com.tbtechs.folioreader.reader.mimeType
 import com.tbtechs.folioreader.reader.sendFile
 import com.tbtechs.folioreader.reader.shareableCopy
 import com.tbtechs.folioreader.ui.ToolButton
@@ -45,7 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class Tool { MERGE, ORGANIZE, PICTURES, COMPRESS }
+enum class Tool { MERGE, ORGANIZE, PICTURES, COMPRESS, UNLOCK, PDF_TO_PICTURES, PDF_TO_TEXT, TO_PDF }
 
 fun countOf(count: Int, one: String, many: String = one + "s") = if (count == 1) "1 $one" else "$count $many"
 
@@ -100,13 +101,13 @@ fun EmptyPrompt(
 }
 
 @Composable
-fun NameField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun NameField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String = ".pdf") {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.take(100)) },
         singleLine = true,
         label = { Text("File name") },
-        suffix = { Text(".pdf") },
+        suffix = { Text(suffix) },
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -170,6 +171,20 @@ fun WorkHost(
                 }
             },
         )
+        is Work.SavedMany -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Saved") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${work.count} files are in your Downloads folder, inside “${work.folder}”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    work.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
+        )
         is Work.Unchanged -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Nothing to save") },
@@ -193,5 +208,5 @@ private suspend fun share(context: Context, saved: SavedPdf) {
     } catch (e: RuntimeException) {
         return
     }
-    sendFile(context, copy, "application/pdf")
+    sendFile(context, copy, mimeType(context, copy, saved.name))
 }

@@ -27,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import com.tbtechs.folioreader.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +41,7 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Heading("Change a PDF")
             ToolCard(
                 R.drawable.ic_merge, "Merge PDFs",
                 "Join several PDFs into one, in the order you choose.",
@@ -47,13 +51,30 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Turn, delete and reorder pages, or keep only some of them.",
             ) { onOpen(Tool.ORGANIZE) }
             ToolCard(
+                R.drawable.ic_compress, "Compress PDF",
+                "Make a PDF with pictures or scans much smaller.",
+            ) { onOpen(Tool.COMPRESS) }
+            ToolCard(
+                R.drawable.ic_lock_open, "Remove password",
+                "Get a copy of your PDF that opens without one.",
+            ) { onOpen(Tool.UNLOCK) }
+            Heading("Convert")
+            ToolCard(
                 R.drawable.ic_images, "Pictures to PDF",
                 "Make a PDF from photos, screenshots or scans.",
             ) { onOpen(Tool.PICTURES) }
             ToolCard(
-                R.drawable.ic_compress, "Compress PDF",
-                "Make a PDF with pictures or scans much smaller.",
-            ) { onOpen(Tool.COMPRESS) }
+                R.drawable.ic_slides, "Slides or text to PDF",
+                "Make a PDF from a PowerPoint or text file.",
+            ) { onOpen(Tool.TO_PDF) }
+            ToolCard(
+                R.drawable.ic_image, "PDF to pictures",
+                "Save pages as JPG or PNG pictures.",
+            ) { onOpen(Tool.PDF_TO_PICTURES) }
+            ToolCard(
+                R.drawable.ic_text, "PDF to text",
+                "Save the words of a PDF as a text file.",
+            ) { onOpen(Tool.PDF_TO_TEXT) }
             Text(
                 "Your files stay on this phone. Results are saved in your Downloads folder, inside “${PendingPdf.FOLDER}”.",
                 style = MaterialTheme.typography.bodySmall,
@@ -62,6 +83,16 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+    )
 }
 
 @Composable
@@ -92,13 +123,17 @@ fun ToolHost(
     merge: MergeModel,
     organize: OrganizeModel,
     pictures: PicturesModel,
-    compress: CompressModel,
+    models: ViewModelProvider,
     onBack: () -> Unit,
 ) {
     when (tool) {
         Tool.MERGE -> MergeScreen(merge, onBack)
         Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
         Tool.PICTURES -> PicturesScreen(pictures, onBack)
-        Tool.COMPRESS -> CompressScreen(compress, onBack)
+        Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
+        Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
+        Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], onBack)
+        Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], onBack)
+        Tool.TO_PDF -> ToPdfScreen(models[ToPdfModel::class.java], onBack)
     }
 }
