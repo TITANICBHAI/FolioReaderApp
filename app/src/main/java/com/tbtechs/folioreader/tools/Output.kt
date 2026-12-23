@@ -18,6 +18,10 @@ private fun extensionFor(type: String) = when (type) {
     "image/png" -> "png"
     "image/webp" -> "webp"
     TEXT_TYPE -> "txt"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow" -> "ppsx"
+    "application/vnd.openxmlformats-officedocument.presentationml.template" -> "potx"
+    "application/vnd.ms-powerpoint.presentation.macroEnabled.12" -> "pptm"
     else -> "pdf"
 }
 

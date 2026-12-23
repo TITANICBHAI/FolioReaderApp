@@ -45,6 +45,44 @@ fun CompressScreen(model: CompressModel, onBack: () -> Unit) {
     }
 }
 
+private val SLIDES = OneFileText(
+    title = "Compress PowerPoint",
+    icon = R.drawable.ic_compress,
+    heading = "Make a presentation smaller",
+    body = "Pictures are packed again at a lower size. Slides, text and animations stay as they are.",
+    action = "Compress",
+    running = "Compressing",
+    suffix = "",
+    thing = "file",
+    types = arrayOf(
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        "application/vnd.openxmlformats-officedocument.presentationml.template",
+        "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+    ),
+)
+
+@Composable
+fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
+    val choice by model.choice.collectAsStateWithLifecycle()
+    OneFileScreen(model, SLIDES, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" }) {
+        Text("How much", style = MaterialTheme.typography.titleSmall)
+        Choices(SlidePictures.entries.map { it to it.label }, choice.pictures) { pictures ->
+            model.change { it.copy(pictures = pictures) }
+        }
+        Hint(choice.pictures.explanation)
+        if (choice.pictures == SlidePictures.CUSTOM) {
+            ValueSlider("Picture quality: ${choice.quality}", "Picture quality", choice.quality, SlidesChoice.QUALITIES) { value ->
+                model.change { it.copy(quality = value) }
+            }
+            ValueSlider("Longest side: ${choice.side} pixels", "Longest side", choice.side, SlidesChoice.SIDES) { value ->
+                model.change { it.copy(side = value) }
+            }
+        }
+        Hint("Videos and sounds are kept as they are.")
+    }
+}
+
 /** A short line of explanation under a setting. */
 @Composable
 fun Hint(text: String) {

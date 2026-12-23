@@ -67,24 +67,22 @@ class CompressModel(application: Application) : OneFileModel(application) {
                             else "A stronger setting may still make it smaller.",
                     )
                 } else {
-                    Work.Done(publish(smaller, fileName), note(before, after, chosen.encrypted))
+                    Work.Done(publish(smaller, fileName), savingNote(before, after) + if (chosen.encrypted) " The new file has no password." else "")
                 }
             }
         }
-    }
-
-    private fun note(before: Long, after: Long, encrypted: Boolean): String {
-        val saving = if (before > 0) {
-            val percent = ((before - after) * 100 / before).toInt()
-            "${formatSize(before)} became ${formatSize(after)}, $percent% smaller."
-        } else {
-            "The new file is ${formatSize(after)}."
-        }
-        return if (encrypted) "$saving The new file has no password." else saving
     }
 
     private companion object {
         /** Saving less than this is not worth a second copy of the file. */
         const val WORTHWHILE = 0.95
     }
+}
+
+/** How much smaller a file got, in words. */
+internal fun savingNote(before: Long, after: Long): String = if (before > 0) {
+    val percent = ((before - after) * 100 / before).toInt()
+    "${formatSize(before)} became ${formatSize(after)}, $percent% smaller."
+} else {
+    "The new file is ${formatSize(after)}."
 }

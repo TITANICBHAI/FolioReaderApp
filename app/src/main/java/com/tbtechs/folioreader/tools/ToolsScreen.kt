@@ -59,6 +59,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Make a PDF with pictures or scans much smaller.",
             ) { onOpen(Tool.COMPRESS) }
             ToolCard(
+                R.drawable.ic_compress, "Compress PowerPoint",
+                "Make a presentation smaller to send or upload.",
+            ) { onOpen(Tool.COMPRESS_SLIDES) }
+            ToolCard(
                 R.drawable.ic_numbers, "Page numbers",
                 "Write a number on every page.",
             ) { onOpen(Tool.NUMBERS) }
@@ -66,7 +70,11 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 R.drawable.ic_watermark, "Watermark",
                 "Put see-through words across your pages.",
             ) { onOpen(Tool.WATERMARK) }
-            Heading("Protect")
+            Heading("Sign and protect")
+            ToolCard(
+                R.drawable.ic_sign, "Sign PDF",
+                "Draw or type your signature and place it on a page.",
+            ) { onOpen(Tool.SIGN) }
             ToolCard(
                 R.drawable.ic_lock, "Add password",
                 "Get a copy that only opens with your password.",
@@ -155,6 +163,8 @@ fun ToolHost(
         Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
         Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
         Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
+        Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
+        Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
         Tool.PICTURES -> PicturesScreen(pictures, onBack)
         Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
         Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
