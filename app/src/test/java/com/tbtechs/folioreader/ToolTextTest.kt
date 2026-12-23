@@ -34,6 +34,8 @@ class ToolTextTest {
     fun textFromAPageLosesMarksThatMeanNothingInAFile() {
         assertEquals("exam-\nple\nnext\tone", plainText("exam\uFFFEple\r\nnext\tone\u0000\r\n"))
         assertEquals("a\nb", plainText("a\rb"))
+        assertEquals("exam-\nple", plainText("exam\u0002ple"))
+        assertEquals("exam-\nple", plainText("exam\u0002\r\nple"))
         assertEquals("", plainText(" \r\n\u0002 "))
     }
 

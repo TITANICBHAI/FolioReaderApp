@@ -158,7 +158,11 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
         opening?.cancel()
         sourceState.value = Picked.None
         workState.value = Work.Idle
+        forget()
     }
+
+    /** Drops settings that belong to the file that was chosen, such as a password. */
+    protected open fun forget() {}
 
     /** Runs [work] with an empty folder for temporary files, which is cleared afterwards. */
     protected fun <T> withWorkFolder(name: String, work: (File) -> T): T {

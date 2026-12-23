@@ -51,9 +51,26 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Turn, delete and reorder pages, or keep only some of them.",
             ) { onOpen(Tool.ORGANIZE) }
             ToolCard(
+                R.drawable.ic_split, "Split PDF",
+                "Cut a PDF into several smaller files.",
+            ) { onOpen(Tool.SPLIT) }
+            ToolCard(
                 R.drawable.ic_compress, "Compress PDF",
                 "Make a PDF with pictures or scans much smaller.",
             ) { onOpen(Tool.COMPRESS) }
+            ToolCard(
+                R.drawable.ic_numbers, "Page numbers",
+                "Write a number on every page.",
+            ) { onOpen(Tool.NUMBERS) }
+            ToolCard(
+                R.drawable.ic_watermark, "Watermark",
+                "Put see-through words across your pages.",
+            ) { onOpen(Tool.WATERMARK) }
+            Heading("Protect")
+            ToolCard(
+                R.drawable.ic_lock, "Add password",
+                "Get a copy that only opens with your password.",
+            ) { onOpen(Tool.PROTECT) }
             ToolCard(
                 R.drawable.ic_lock_open, "Remove password",
                 "Get a copy of your PDF that opens without one.",
@@ -75,6 +92,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 R.drawable.ic_text, "PDF to text",
                 "Save the words of a PDF as a text file.",
             ) { onOpen(Tool.PDF_TO_TEXT) }
+            ToolCard(
+                R.drawable.ic_image, "Convert and resize pictures",
+                "JPG, PNG and WebP, smaller or larger, to the size a form asks for.",
+            ) { onOpen(Tool.RESIZE) }
             Text(
                 "Your files stay on this phone. Results are saved in your Downloads folder, inside “${PendingPdf.FOLDER}”.",
                 style = MaterialTheme.typography.bodySmall,
@@ -129,6 +150,11 @@ fun ToolHost(
     when (tool) {
         Tool.MERGE -> MergeScreen(merge, onBack)
         Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
+        Tool.SPLIT -> SplitScreen(models[SplitModel::class.java], onBack)
+        Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
+        Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
+        Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
+        Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
         Tool.PICTURES -> PicturesScreen(pictures, onBack)
         Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
         Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)

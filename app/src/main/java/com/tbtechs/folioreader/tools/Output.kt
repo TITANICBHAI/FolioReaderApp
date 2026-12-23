@@ -16,6 +16,7 @@ const val TEXT_TYPE = "text/plain"
 private fun extensionFor(type: String) = when (type) {
     "image/jpeg" -> "jpg"
     "image/png" -> "png"
+    "image/webp" -> "webp"
     TEXT_TYPE -> "txt"
     else -> "pdf"
 }

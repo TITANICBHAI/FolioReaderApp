@@ -1,12 +1,9 @@
 package com.tbtechs.folioreader.tools
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbtechs.folioreader.R
 import com.tbtechs.folioreader.ui.Choices
@@ -60,19 +57,7 @@ fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
                 model.change { it.copy(quality = value) }
             }
         }
-        val readable = PageRanges.parse(choice.pages, file.pages) != null
-        OutlinedTextField(
-            value = choice.pages,
-            onValueChange = { typed -> model.change { it.copy(pages = typed.take(200)) } },
-            singleLine = true,
-            label = { Text("Pages") },
-            placeholder = { Text("All pages") },
-            isError = !readable,
-            supportingText = {
-                Text(if (readable) "For example 1-3, 8" else "Use numbers from 1 to ${file.pages}, like 1-3, 8")
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PagesField(choice.pages, file.pages) { typed -> model.change { it.copy(pages = typed) } }
     }
 }
 

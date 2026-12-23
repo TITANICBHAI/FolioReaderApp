@@ -49,7 +49,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq qpdf > /dev/null
           count=0
           for pdf in app/build/pdfkit-test/*.pdf; do
-            qpdf --check "$pdf"
+            case "$pdf" in
+              */protected-*) qpdf --password=secret --check "$pdf" ;;
+              *) qpdf --check "$pdf" ;;
+            esac
             count=$((count + 1))
           done
           test "$count" -ge 5

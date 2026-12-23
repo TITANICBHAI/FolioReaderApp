@@ -7,8 +7,13 @@ import java.io.OutputStream
 /**
  * Writes every object the document uses to a new file, numbered from 1; whatever nothing points at is left
  * behind. With [compact], small objects are packed together and compressed, as is the table that finds them.
+ * With [encryption], the file is protected by a password.
  */
-class PdfWriter(private val reader: PdfReader, private val compact: Boolean = true) {
+class PdfWriter(
+    private val reader: PdfReader,
+    private val compact: Boolean = true,
+    private val encryption: PdfEncryption? = null,
+) {
     private class CountingStream(private val out: OutputStream) : OutputStream() {
         var count = 0L
             private set
@@ -27,6 +32,12 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
     }
 
     private val numbers = HashMap<Int, Int>()
+
+    /** True while writing an object whose strings have to be encrypted one by one. */
+    private var sealing = false
+
+    /** Where the /Encrypt dictionary went, or 0 when there is none. */
+    private var lockNumber = 0
 
     /** Writes the file to [output], which is flushed but left open. */
     fun write(output: OutputStream) {
@@ -53,11 +64,21 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
         }
 
         var next = order.size + 1
+        lockNumber = 0
+        if (encryption != null) {
+            // The dictionary that says how to open the file is the one thing left readable.
+            lockNumber = next++
+            offsets[lockNumber] = out.count
+            out.ascii("$lockNumber 0 obj\n")
+            writeValue(out, encryption.dictionary)
+            out.ascii("\nendobj\n")
+        }
         for (group in small.chunked(PER_STREAM)) {
             val head = StringBuilder()
             val body = ByteArrayOutputStream()
             group.forEachIndexed { place, index ->
                 head.append(index + 1).append(' ').append(body.size()).append(' ')
+                // Strings in here are covered by the encryption of the whole group.
                 writeValue(body, reader.fetch(order[index]))
                 body.write('\n'.code)
                 packed[index + 1] = next to place
@@ -79,7 +100,14 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
 
     private fun trailerEntries(into: PdfDictionary) {
         for (key in listOf("Root", "Info", "ID")) reader.trailer[key]?.let { into[key] = it }
+        // An encrypted file must have an identifier.
+        if (encryption != null && into["ID"] !is PdfArray) {
+            val id = PdfString(encryption.randomBytes(16), hex = true)
+            into["ID"] = PdfArray(mutableListOf<PdfObject>(id, id))
+        }
     }
+
+    private fun lockEntry(): String = if (lockNumber > 0) "/Encrypt $lockNumber 0 R" else ""
 
     private fun writeTable(out: CountingStream, size: Int, offsets: Map<Int, Long>) {
         val start = out.count
@@ -90,8 +118,9 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
         val trailer = PdfDictionary()
         trailer["Size"] = PdfNumber(size.toLong())
         trailerEntries(trailer)
-        out.ascii("trailer\n")
-        writeValue(out, trailer)
+        out.ascii("trailer\n<<")
+        writeEntries(out, trailer)
+        out.ascii(lockEntry() + ">>")
         out.ascii("\nstartxref\n$start\n%%EOF\n")
     }
 
@@ -129,22 +158,25 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
         val trailer = PdfDictionary()
         trailerEntries(trailer)
         writeEntries(out, trailer)
-        out.ascii(">>\nstream\n")
+        out.ascii(lockEntry() + ">>\nstream\n")
         out.write(data)
         out.ascii("\nendstream\nendobj\nstartxref\n$start\n%%EOF\n")
     }
 
     private fun writeObject(out: OutputStream, number: Int, value: PdfObject) {
         out.ascii("$number 0 obj\n")
+        sealing = encryption != null
         if (value is PdfStream) {
+            val sealed = encryption?.encrypt(value.data.bytes())
             out.ascii("<<")
             writeEntries(out, value.dictionary, skip = "Length")
-            out.ascii("/Length ${value.data.length}>>\nstream\n")
-            value.data.writeTo(out)
+            out.ascii("/Length ${sealed?.size ?: value.data.length}>>\nstream\n")
+            if (sealed != null) out.write(sealed) else value.data.writeTo(out)
             out.ascii("\nendstream")
         } else {
             writeValue(out, value)
         }
+        sealing = false
         out.ascii("\nendobj\n")
     }
 
@@ -163,7 +195,10 @@ class PdfWriter(private val reader: PdfReader, private val compact: Boolean = tr
             is PdfBoolean -> out.ascii(if (value.value) "true" else "false")
             is PdfNumber -> out.ascii(value.text)
             is PdfName -> writeName(out, value.name)
-            is PdfString -> writeString(out, value)
+            is PdfString -> {
+                val lock = encryption
+                writeString(out, if (sealing && lock != null) PdfString(lock.encrypt(value.bytes), hex = true) else value)
+            }
             is PdfArray -> {
                 out.write('['.code)
                 value.items.forEachIndexed { index, item ->

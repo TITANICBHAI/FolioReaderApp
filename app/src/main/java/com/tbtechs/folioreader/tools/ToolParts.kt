@@ -46,7 +46,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class Tool { MERGE, ORGANIZE, PICTURES, COMPRESS, UNLOCK, PDF_TO_PICTURES, PDF_TO_TEXT, TO_PDF }
+enum class Tool {
+    MERGE, ORGANIZE, SPLIT, PICTURES, RESIZE, COMPRESS, PROTECT, UNLOCK, NUMBERS, WATERMARK,
+    PDF_TO_PICTURES, PDF_TO_TEXT, TO_PDF,
+}
 
 fun countOf(count: Int, one: String, many: String = one + "s") = if (count == 1) "1 $one" else "$count $many"
 

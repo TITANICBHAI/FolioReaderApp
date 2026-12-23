@@ -53,6 +53,8 @@ class PdfFile private constructor(
 
     val canPrint get() = permissions and 0x4L != 0L
     val canCopy get() = permissions and 0x10L != 0L
+    /** Whether the pages' content may be changed. */
+    val canModify get() = permissions and 0x8L != 0L
     /** Whether pages may be rearranged or taken into another file. */
     val canAssemble get() = permissions and (0x8L or 0x400L) != 0L
     /** XFA forms need an engine PDFium does not ship with; only a placeholder page shows. */
