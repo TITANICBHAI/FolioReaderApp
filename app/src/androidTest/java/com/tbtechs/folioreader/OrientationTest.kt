@@ -38,6 +38,9 @@ class OrientationTest {
     private var autoRotateBefore = "0"
     private var rotationBefore = "0"
 
+    /** How the test means the phone to be held, as last set by [holdPhone]: "0" upright, "1" on its side. */
+    private var held = "0"
+
     private fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().toString(Charsets.UTF_8) }
@@ -62,12 +65,12 @@ class OrientationTest {
 
     /**
      * With auto-rotate off, the phone stays the way it is set here: upright, or turned onto its side. This is what
-     * the phone's own rotation switch does. On the Android 16 emulator, starting a screen has been seen to put the
-     * phone back upright, so tests turn it after the file is open.
+     * the phone's own rotation switch does.
      */
     private fun holdPhone(upright: Boolean) {
         val rotation = if (upright) UiAutomation.ROTATION_FREEZE_0 else UiAutomation.ROTATION_FREEZE_90
         val wanted = if (upright) "0" else "1"
+        held = wanted
         var stored = ""
         for (attempt in 1..5) {
             assertTrue("the emulator could not be turned", instrumentation.uiAutomation.setRotation(rotation))
@@ -81,6 +84,17 @@ class OrientationTest {
             Log.i("FolioRender", "turn $attempt did not stay: wanted $wanted, the phone says $stored")
         }
         fail("the phone would not stay turned: wanted rotation $wanted, it says $stored")
+    }
+
+    /**
+     * The Android 16 emulator has been seen to go back to an earlier rotation by itself, some time after it was
+     * turned. Whenever that has happened, the phone is put back the way the test holds it.
+     */
+    private fun keepHolding() {
+        val stored = setting("user_rotation")
+        if (stored == held) return
+        Log.i("FolioRender", "the emulator went to rotation $stored by itself; turning it to $held again")
+        holdPhone(upright = held == "0")
     }
 
     private class Opened(val scenario: ActivityScenario<ReaderActivity>, val key: String)
@@ -113,15 +127,16 @@ class OrientationTest {
         return current
     }
 
-    /** Rotation takes a moment, so wait for it rather than look once. */
+    /** Rotation takes a moment, so wait for it rather than look once. The phone must still be held as intended. */
     private fun waitFor(opened: Opened, wanted: Int): Int {
         val deadline = System.currentTimeMillis() + 15_000
-        var current = orientationOf(opened)
-        while (current != wanted && System.currentTimeMillis() < deadline) {
+        while (true) {
+            keepHolding()
+            val current = orientationOf(opened)
+            val settled = current == wanted && setting("user_rotation") == held
+            if (settled || System.currentTimeMillis() >= deadline) return current
             Thread.sleep(200)
-            current = orientationOf(opened)
         }
-        return current
     }
 
     /** The reader records a file once it has opened it, which happens on another thread. */
@@ -161,7 +176,6 @@ class OrientationTest {
             assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
             holdPhone(upright = false)
             assertShown(opened, Configuration.ORIENTATION_PORTRAIT)
-            assertEquals("the phone was not on its side", "1", setting("user_rotation"))
         }
     }
 
@@ -210,15 +224,26 @@ class OrientationTest {
         val store = context.folio.settings
         val before = store.settings.value
         try {
-            store.update { it.copy(orientation = ScreenOrientation.AUTO, sidewaysHintShown = false) }
-            val opened = open("hint.pptx", null, "basic.pptx")
-            opened.scenario.use {
-                val deadline = System.currentTimeMillis() + 15_000
-                while (!store.settings.value.sidewaysHintShown && System.currentTimeMillis() < deadline) Thread.sleep(100)
-                assertTrue("sideways was never suggested", store.settings.value.sidewaysHintShown)
-                waitForEntry(opened.key)
-                assertNull(library.find(opened.key)?.orientation)
-            }
+            var suggested = false
+            var attempt = 0
+            // The suggestion is only made to a phone held upright, and it is decided once, as the file arrives. So
+            // if the emulator turned itself while the file was opening, open it again.
+            do {
+                attempt++
+                holdPhone(upright = true)
+                store.update { it.copy(orientation = ScreenOrientation.AUTO, sidewaysHintShown = false) }
+                val opened = open("hint.pptx", null, "basic.pptx")
+                opened.scenario.use {
+                    val deadline = System.currentTimeMillis() + 15_000
+                    while (!store.settings.value.sidewaysHintShown && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(100)
+                    }
+                    suggested = store.settings.value.sidewaysHintShown
+                    waitForEntry(opened.key)
+                    assertNull(library.find(opened.key)?.orientation)
+                }
+            } while (!suggested && attempt < 3 && setting("user_rotation") != held)
+            assertTrue("sideways was never suggested", suggested)
         } finally {
             store.update { it.copy(orientation = before.orientation, sidewaysHintShown = before.sidewaysHintShown) }
         }

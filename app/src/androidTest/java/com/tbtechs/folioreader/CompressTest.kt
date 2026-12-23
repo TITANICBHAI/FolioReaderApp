@@ -166,29 +166,29 @@ class CompressTest {
         val done = finished(model)
         assertTrue("expected a saved file but got ${(done as? Work.Failed)?.message}", done is Work.Done)
         val saved = (done as Work.Done).saved
+        val again = File(folder, "again.pdf")
         try {
             assertTrue(saved.size in 1 until originalLength / 5)
             assertTrue(done.note.orEmpty().contains("smaller"))
             DocumentOpener.openPdf(context, saved.uri, saved.name).use { assertEquals(2, it.pageCount) }
             assertEquals("the original was changed", originalLength, source.length())
+            context.contentResolver.openInputStream(saved.uri)!!.use { input ->
+                again.outputStream().use { input.copyTo(it) }
+            }
         } finally {
             context.contentResolver.delete(saved.uri, null, null)
         }
 
-        // A file with nothing left to gain is reported, not saved again.
-        val words = File(folder, "words.pdf")
-        val document = PdfDocument()
-        val page = document.startPage(PdfDocument.PageInfo.Builder(612, 792, 1).create())
-        page.canvas.drawText("Only words", 72f, 72f, Paint().apply { textSize = 18f })
-        document.finishPage(page)
-        words.outputStream().use { document.writeTo(it) }
-        document.close()
+        // A file the tool has already compressed has nothing left to gain: it is reported, not saved again.
         val second = CompressModel(application)
-        assertTrue(opened(second, words) is CompressSource.Ready)
-        second.compress("compress-test-words")
+        assertTrue(opened(second, again) is CompressSource.Ready)
+        second.compress("compress-test-again")
         val nothing = finished(second)
-        if (nothing is Work.Done) context.contentResolver.delete(nothing.saved.uri, null, null)
-        assertTrue("a text page was saved again", nothing is Work.Unchanged)
+        if (nothing is Work.Done) {
+            Log.i("FolioRender", "compressed a second time: ${nothing.note}")
+            context.contentResolver.delete(nothing.saved.uri, null, null)
+        }
+        assertTrue("a compressed file was saved again", nothing is Work.Unchanged)
     }
 
     @Test

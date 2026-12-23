@@ -241,7 +241,7 @@ class PdfKitTest {
         val lines = "0 0 m 10 10 l S\n".repeat(400)
         val source = pdf(
             latin("<</Type/Catalog/Pages 2 0 R>>"),
-            latin("<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>"),
+            latin("<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]/Resources<<>>>>"),
             latin("<</Type/Page/Parent 2 0 R/Contents 4 0 R>>"),
             stream("", latin(lines)),
         )
