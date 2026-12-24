@@ -86,11 +86,11 @@ class PptxReader private constructor(
     private val defaultTextStyle: XmlNode?,
     private val firstSlideNumber: Int,
     private val presentationRels: Relationships,
-) {
+) : SlideDeck {
     override val slideCount: Int get() = slideParts.size
-    override val pictures: PartSource get() = opc
+    override val pictures: PartSource get() = pkg
 
-    override fun close() = opc.close()
+    override fun close() = pkg.close()
 
     private val masters = HashMap<String, MasterData>()
     private val layouts = HashMap<String, LayoutData>()
