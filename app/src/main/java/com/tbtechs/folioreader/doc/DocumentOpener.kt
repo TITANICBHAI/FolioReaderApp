@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import com.tbtechs.folioreader.doc.docx.WordDocument
 import com.tbtechs.folioreader.doc.pptx.SlidesDocument
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
@@ -108,7 +109,10 @@ object DocumentOpener {
                     owned = true
                     OpenResult.Success(SlidesDocument.open(context, pkg))
                 }
-                main != null && main.startsWith("word/") -> OpenResult.Failure("Word documents can't be opened yet.")
+                main != null && main.startsWith("word/") -> {
+                    owned = true
+                    OpenResult.Success(WordDocument.open(pkg))
+                }
                 main != null && main.startsWith("xl/") -> OpenResult.Failure("Spreadsheets can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
                 pkg.has("mimetype") && String(pkg.bytes("mimetype", 512) ?: ByteArray(0), Charsets.US_ASCII).startsWith("application/epub") ->
                     OpenResult.Failure("E-books can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
