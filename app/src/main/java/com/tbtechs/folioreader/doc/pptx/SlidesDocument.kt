@@ -9,29 +9,34 @@ import com.tbtechs.folioreader.doc.canvas.CanvasDocument
 import com.tbtechs.folioreader.doc.canvas.CanvasPage
 import com.tbtechs.folioreader.office.EMU_PER_POINT
 import com.tbtechs.folioreader.office.OpcPackage
+import com.tbtechs.folioreader.office.SlideDeck
 import com.tbtechs.folioreader.office.PptxReader
 import com.tbtechs.folioreader.office.PresetLibrary
+import com.tbtechs.folioreader.office.ppt.PptReader
+import java.io.File
 import java.io.IOException
 
 private val MEDIA_WITH_PLAYBACK = setOf("mp4", "m4v", "mov", "wmv", "avi", "mpg", "mpeg", "mkv", "webm", "mp3", "wav", "m4a", "wma", "aac", "ogg")
 
-/** A PowerPoint presentation (.pptx, .ppsx, .potx), drawn slide by slide. */
-class PptxDocument private constructor(
-    private val reader: PptxReader,
-    private val pictures: Pictures,
+/** A PowerPoint presentation, old format or new, drawn slide by slide. */
+class SlidesDocument private constructor(
+    private val deck: SlideDeck,
     override val notice: String?,
     private val info: List<Pair<String, String>>,
+    /** True for the zipped format of PowerPoint 2007 and later (.pptx), false for the older .ppt. */
+    val isPackage: Boolean,
 ) : CanvasDocument() {
+    private val pictures = Pictures(deck.pictures)
     private val mode = RenderMode()
-    private val renderer = SlideRenderer(reader, pictures, mode)
+    private val renderer = SlideRenderer(deck, pictures, mode)
     private var titles: List<OutlineItem>? = null
 
     override val kind = DocKind.SLIDES
-    override val pageCount: Int get() = reader.slideCount
-    override fun pageWidth(page: Int): Float = (reader.width / EMU_PER_POINT).toFloat()
-    override fun pageHeight(page: Int): Float = (reader.height / EMU_PER_POINT).toFloat()
+    override val pageCount: Int get() = deck.slideCount
+    override fun pageWidth(page: Int): Float = (deck.width / EMU_PER_POINT).toFloat()
+    override fun pageHeight(page: Int): Float = (deck.height / EMU_PER_POINT).toFloat()
 
-    override fun buildPage(page: Int): CanvasPage = renderer.render(reader.slide(page))
+    override fun buildPage(page: Int): CanvasPage = renderer.render(deck.slide(page))
 
     override val damagedMessage: String get() = "This slide is damaged and can't be shown."
 
@@ -49,18 +54,18 @@ class PptxDocument private constructor(
     @Synchronized
     override fun outline(): List<OutlineItem> {
         titles?.let { return it }
-        val list = List(pageCount) { i -> OutlineItem(reader.title(i) ?: "Slide ${i + 1}", 0, i, 0f) }
+        val list = List(pageCount) { i -> OutlineItem(deck.title(i) ?: "Slide ${i + 1}", 0, i, 0f) }
         titles = list
         return list
     }
 
-    override fun properties(): List<Pair<String, String>> = reader.properties() + info
+    override fun properties(): List<Pair<String, String>> = deck.properties() + info
 
     @Synchronized
     override fun close() {
         super.close()
         pictures.clear()
-        reader.opc.close()
+        deck.close()
     }
 
     companion object {
@@ -80,10 +85,10 @@ class PptxDocument private constructor(
          * Opens the presentation in [pkg], which the document then owns: it is closed with the document,
          * or at once if the presentation can't be opened.
          */
-        fun open(context: Context, pkg: OpcPackage): PptxDocument {
+        fun open(context: Context, pkg: OpcPackage): SlidesDocument {
             try {
                 val reader = PptxReader.open(pkg, presetsOf(context))
-                return PptxDocument(reader, Pictures(pkg), noticeFor(pkg), coreProperties(pkg))
+                return SlidesDocument(reader, noticeFor(pkg), coreProperties(pkg), true)
             } catch (e: IOException) {
                 pkg.close()
                 throw UnsupportedFileException(e.message ?: "This presentation is damaged and can't be opened.")
@@ -91,6 +96,18 @@ class PptxDocument private constructor(
                 pkg.close()
                 throw e
             }
+        }
+
+        /** Opens a presentation in the older format (.ppt, .pps, .pot). */
+        fun openOld(context: Context, file: File): SlidesDocument {
+            val reader = try {
+                PptReader.open(file, presetsOf(context))
+            } catch (e: IOException) {
+                throw UnsupportedFileException(e.message ?: "This presentation is damaged and can't be opened.")
+            }
+            val missing = reader.missing()
+            val notice = if (missing.isEmpty()) null else "This presentation has ${missing.joinToString(" and ")} that can't be shown."
+            return SlidesDocument(reader, notice, emptyList(), false)
         }
 
         /** What the file contains that the reader can't show, found without reading any slide. */

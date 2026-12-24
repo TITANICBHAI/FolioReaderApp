@@ -8,6 +8,7 @@ import com.tbtechs.folioreader.data.describeFile
 import com.tbtechs.folioreader.doc.DocKind
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.doc.OpenResult
+import com.tbtechs.folioreader.doc.pptx.SlidesDocument
 import com.tbtechs.folioreader.office.PackageShrink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +67,9 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
         val (name, size) = describeFile(context, uri)
         return when (val result = DocumentOpener.open(context, uri, name)) {
             is OpenResult.Success -> result.document.use { document ->
-                if (document.kind == DocKind.SLIDES) {
+                if (document is SlidesDocument && !document.isPackage) {
+                    Picked.Refused(OLD_FORMAT)
+                } else if (document.kind == DocKind.SLIDES) {
                     Picked.Ready(uri, name, size, document.pageCount, null, false)
                 } else {
                     Picked.Refused(NOT_SLIDES)
@@ -167,6 +170,7 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
 
     private companion object {
         const val NOT_SLIDES = "Choose a PowerPoint file (.pptx or .ppsx)."
+        const val OLD_FORMAT = "Files ending in .ppt can't be made smaller here. Save it as .pptx first."
         const val MOST_PIXELS = 24_000_000L
     }
 }

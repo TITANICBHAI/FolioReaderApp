@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.CRC32
+import java.util.zip.GZIPInputStream
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -52,6 +53,45 @@ class PptxRenderTest {
             }
         }
         opened.clear()
+    }
+
+    @Test
+    fun anOldFormatPresentationIsDrawn() {
+        // The deck is kept zipped under another ending, so that the build does not unzip it by itself.
+        val file = File(context.cacheDir, "fixture-old.ppt")
+        instrumentation.context.assets.open("deck.pptz").use { input ->
+            GZIPInputStream(input).use { zipped -> file.outputStream().use { zipped.copyTo(it) } }
+        }
+        val document = open("old.ppt", file)
+        assertEquals(DocKind.SLIDES, document.kind)
+        assertEquals(2, document.pageCount)
+        assertEquals(720f, document.pageWidth(0), 0.5f)
+        assertEquals(540f, document.pageHeight(0), 0.5f)
+
+        // One pixel is one point, so the places below are the deck's own measurements.
+        val first = draw(document, 0, 720)
+        show("old-1", first)
+        assertTrue("the first slide is blank", colours(first) > 8)
+
+        val second = draw(document, 1, 720)
+        show("old-2", second)
+        assertEquals("the green box", "208040", hex(second.getPixel(90, 90)))
+        assertEquals("the blue picture", "0000FF", hex(second.getPixel(504, 144)))
+        assertEquals("the paper", "FFFFFF", hex(second.getPixel(360, 500)))
+
+        // The caption's box spans x 72 to 648, so centred words are centred on 360.
+        var left = 720
+        var right = -1
+        for (y in 288 until 360) {
+            for (x in 72 until 648) {
+                if (luma(second.getPixel(x, y)) < 128) {
+                    left = minOf(left, x)
+                    right = maxOf(right, x)
+                }
+            }
+        }
+        assertTrue("the caption was not drawn", right > left)
+        assertTrue("the caption is not centred: it runs from $left to $right", abs((left + right) / 2 - 360) <= 6)
     }
 
     // ---------------------------------------------------------------------------------------- helpers

@@ -28,9 +28,9 @@ import com.tbtechs.folioreader.office.NoFill
 import com.tbtechs.folioreader.office.PictureFill
 import com.tbtechs.folioreader.office.PictureShape
 import com.tbtechs.folioreader.office.PlaceholderShape
-import com.tbtechs.folioreader.office.PptxReader
 import com.tbtechs.folioreader.office.Shadow
 import com.tbtechs.folioreader.office.Slide
+import com.tbtechs.folioreader.office.SlideDeck
 import com.tbtechs.folioreader.office.SolidFill
 import com.tbtechs.folioreader.office.TableCell
 import com.tbtechs.folioreader.office.TableShape
@@ -294,7 +294,7 @@ private class TableOp(
 
 /** Turns a slide into a page of drawing steps. */
 internal class SlideRenderer(
-    private val reader: PptxReader,
+    private val deck: SlideDeck,
     pictures: Pictures,
     private val mode: RenderMode,
 ) {
@@ -369,7 +369,7 @@ internal class SlideRenderer(
         val xf = s.xf
         if (xf.w < 0.0 || xf.h < 0.0) return
         val spec = s.geometry
-        val def = spec.custom ?: spec.preset?.let { reader.presets.get(it) } ?: reader.presets.get("rect")
+        val def = spec.custom ?: spec.preset?.let { deck.presets.get(it) } ?: deck.presets.get("rect")
         val geo = def?.let { Geometry.build(it, xf.w, xf.h, spec.adjusts) }
         val m = frame(xf)
         val wu = u(xf.w)
@@ -436,7 +436,7 @@ internal class SlideRenderer(
         val hu = u(xf.h)
         val m = frame(xf)
         val spec = s.geometry
-        val def = spec.custom ?: spec.preset?.let { reader.presets.get(it) }
+        val def = spec.custom ?: spec.preset?.let { deck.presets.get(it) }
         val geo = def?.let { Geometry.build(it, xf.w, xf.h, spec.adjusts) }
         val first = geo?.paths?.firstOrNull { it.ops.isNotEmpty() }
         val shape = if (first != null) Paints.path(first) else Paints.rect(wu, hu)
@@ -618,7 +618,7 @@ internal class SlideRenderer(
         val uri = target.uri
         if (uri != null) {
             ctx.page.links.add(PageLink(r, -1, 0f, uri))
-        } else if (target.slide in 0 until reader.slideCount) {
+        } else if (target.slide in 0 until deck.slideCount) {
             ctx.page.links.add(PageLink(r, target.slide, 0f, null))
         }
     }

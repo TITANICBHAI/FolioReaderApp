@@ -37,8 +37,24 @@ jobs:
           keytool -genkeypair -keystore ci-release.jks -storepass android -keypass android \
             -alias folioreader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CI,O=CI,C=US"
 
+      # Real .ppt files to read: the public samples of the Apache POI project, at a fixed commit.
+      - name: Fetch sample presentations
+        run: |
+          git init -q "$RUNNER_TEMP/poi"
+          cd "$RUNNER_TEMP/poi"
+          git remote add origin https://github.com/apache/poi
+          git sparse-checkout set test-data/slideshow
+          git fetch -q --depth 1 --filter=blob:none origin f88121831b1113bd2c2338d0f34b826ec8e793ff
+          git checkout -q FETCH_HEAD
+
       - name: Unit tests
+        env:
+          PPT_SAMPLES: ${{ runner.temp }}/poi/test-data/slideshow
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: What became of the sample presentations
+        if: always()
+        run: cat app/build/ppt-samples.txt || true
 
       - name: Unit test counts
         if: always()

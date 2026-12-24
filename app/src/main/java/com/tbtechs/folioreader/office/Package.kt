@@ -39,7 +39,7 @@ class Relationships(val all: List<Relationship>) {
  * An Office Open XML file (the zip that .pptx and .docx are). Parts are read one at a time with a
  * hard size limit on what is actually inflated, so a damaged or hostile file cannot use up memory.
  */
-class OpcPackage private constructor(private val zip: ZipFile, private val index: Map<String, String>) : Closeable {
+class OpcPackage private constructor(private val zip: ZipFile, private val index: Map<String, String>) : Closeable, PartSource {
     private val relationshipCache = HashMap<String, Relationships>()
 
     fun has(part: String): Boolean = find(part) != null
@@ -76,14 +76,14 @@ class OpcPackage private constructor(private val zip: ZipFile, private val index
     }
 
     /** A fresh stream over [part]; used for pictures so they can be decoded without a full copy. */
-    fun stream(part: String): InputStream? {
+    override fun stream(part: String): InputStream? {
         val name = find(part) ?: return null
         val entry = zip.getEntry(name) ?: return null
         return zip.getInputStream(entry)
     }
 
     /** The uncompressed size of [part] as the file states it, or -1. */
-    fun sizeOf(part: String): Long {
+    override fun sizeOf(part: String): Long {
         val name = find(part) ?: return -1
         return zip.getEntry(name)?.size ?: -1
     }

@@ -80,7 +80,7 @@ private val TO_PDF = OneFileText(
     title = "Slides or text to PDF",
     icon = R.drawable.ic_slides,
     heading = "Make a PDF from slides or text",
-    body = "Works with PowerPoint files ending in .pptx and with plain text files. The text in the PDF can be searched.",
+    body = "Works with PowerPoint files (.pptx or .ppt) and plain text files. The text in the PDF can be searched.",
     action = "Make PDF",
     running = "Making the PDF",
     thing = "file",
@@ -88,6 +88,7 @@ private val TO_PDF = OneFileText(
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
         "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "application/vnd.ms-powerpoint",
         "text/*",
     ),
 )

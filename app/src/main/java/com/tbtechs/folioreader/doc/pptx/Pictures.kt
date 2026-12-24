@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import com.tbtechs.folioreader.office.OpcPackage
+import com.tbtechs.folioreader.office.PartSource
 import java.io.BufferedInputStream
 import java.io.IOException
 
@@ -14,7 +15,7 @@ private const val MAX_PIXELS = 3_000_000L
  * amount of memory. Pictures are shrunk while they are decoded so that a 40 megapixel photo
  * never needs 160 MB.
  */
-internal class Pictures(private val pkg: OpcPackage) {
+internal class Pictures(private val parts: PartSource) {
     /** A picture decoded for [side], or (with [w] and [h] set) a piece of one cut out at [x], [y]. */
     private class Key(val part: String, val side: Int, val x: Int = 0, val y: Int = 0, val w: Int = 0, val h: Int = 0) {
         override fun equals(other: Any?) =
@@ -100,7 +101,7 @@ internal class Pictures(private val pkg: OpcPackage) {
         val bounds = BitmapFactory.Options()
         bounds.inJustDecodeBounds = true
         try {
-            val input = pkg.stream(part) ?: return null
+            val input = parts.stream(part) ?: return null
             input.use { BitmapFactory.decodeStream(BufferedInputStream(it, 64 * 1024), null, bounds) }
         } catch (e: IOException) {
             return null
@@ -127,11 +128,11 @@ internal class Pictures(private val pkg: OpcPackage) {
     }
 
     private fun decode(part: String, side: Int): Bitmap? {
-        val size = pkg.sizeOf(part)
+        val size = parts.sizeOf(part)
         if (size <= 0L || size > OpcPackage.MAX_MEDIA) return null
         val bounds = BitmapFactory.Options()
         bounds.inJustDecodeBounds = true
-        val input = pkg.stream(part) ?: return null
+        val input = parts.stream(part) ?: return null
         input.use { BitmapFactory.decodeStream(BufferedInputStream(it, 64 * 1024), null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
@@ -141,7 +142,7 @@ internal class Pictures(private val pkg: OpcPackage) {
         }
         val options = BitmapFactory.Options()
         options.inSampleSize = sample
-        val again = pkg.stream(part) ?: return null
+        val again = parts.stream(part) ?: return null
         return again.use { BitmapFactory.decodeStream(BufferedInputStream(it, 64 * 1024), null, options) }
     }
 

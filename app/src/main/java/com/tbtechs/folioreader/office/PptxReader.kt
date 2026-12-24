@@ -79,15 +79,18 @@ internal class LayoutData(
  */
 class PptxReader private constructor(
     private val pkg: OpcPackage,
-    val presets: PresetLibrary,
+    override val presets: PresetLibrary,
     private val slideParts: List<String>,
-    val width: Double,
-    val height: Double,
+    override val width: Double,
+    override val height: Double,
     private val defaultTextStyle: XmlNode?,
     private val firstSlideNumber: Int,
     private val presentationRels: Relationships,
 ) {
-    val slideCount: Int get() = slideParts.size
+    override val slideCount: Int get() = slideParts.size
+    override val pictures: PartSource get() = opc
+
+    override fun close() = opc.close()
 
     private val masters = HashMap<String, MasterData>()
     private val layouts = HashMap<String, LayoutData>()
@@ -168,7 +171,7 @@ class PptxReader private constructor(
 
     /** Works out slide [index] (zero based) completely. */
     @Synchronized
-    fun slide(index: Int): Slide {
+    override fun slide(index: Int): Slide {
         if (index !in slideParts.indices) throw IndexOutOfBoundsException("No slide $index")
         val part = slideParts[index]
         val root = pkg.xml(part) ?: throw PptxException("This presentation is damaged (slide ${index + 1} is missing).")
@@ -231,7 +234,7 @@ class PptxReader private constructor(
 
     /** The title of slide [index] without working out the whole slide, or null if it has none. */
     @Synchronized
-    fun title(index: Int): String? {
+    override fun title(index: Int): String? {
         if (index !in slideParts.indices) return null
         return try {
             val root = pkg.xml(slideParts[index]) ?: return null
@@ -263,7 +266,7 @@ class PptxReader private constructor(
         return FillReader(env.theme, colors, rels).styleFill(ref)
     }
 
-    fun properties(): List<Pair<String, String>> {
+    override fun properties(): List<Pair<String, String>> {
         val result = ArrayList<Pair<String, String>>()
         result.add("Slides" to slideCount.toString())
         result.add("Slide size" to "%.1f × %.1f in".format(width / 914400.0, height / 914400.0))
