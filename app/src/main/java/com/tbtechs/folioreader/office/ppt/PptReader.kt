@@ -1,5 +1,6 @@
 package com.tbtechs.folioreader.office.ppt
 
+import com.tbtechs.folioreader.office.AutoShape
 import com.tbtechs.folioreader.office.PartSource
 import com.tbtechs.folioreader.office.PresetLibrary
 import com.tbtechs.folioreader.office.Slide
@@ -240,8 +241,18 @@ class PptReader private constructor(
     }
 
     override fun title(index: Int): String? {
-        val text = slides.getOrNull(index)?.texts?.firstOrNull { it.kind == 0 || it.kind == 6 }?.text ?: return null
-        return text.replace('\r', ' ').replace('\u000B', ' ').trim().takeIf { it.isNotEmpty() }
+        val listed = slides.getOrNull(index) ?: return null
+        // Not every program fills in the outline list; some keep the words on the slide only.
+        val text = listed.texts.firstOrNull { it.kind == 0 || it.kind == 6 }?.text ?: titleOnSlide(index) ?: return null
+        return text.replace('\r', ' ').replace('\n', ' ').replace('\u000B', ' ').trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun titleOnSlide(index: Int): String? = try {
+        slide(index).shapes.filterIsInstance<AutoShape>().firstOrNull { it.isTitle }?.text?.plainText()
+    } catch (e: IOException) {
+        null
+    } catch (e: RuntimeException) {
+        null
     }
 
     override fun properties(): List<Pair<String, String>> {
@@ -272,6 +283,7 @@ class PptReader private constructor(
 
     companion object {
         private const val DAMAGED = "This presentation is damaged and can't be opened."
+        private const val TOO_OLD = "This presentation is in a format older than PowerPoint 97, which Folio can't open."
         private const val PROTECTED = "This presentation is password protected, which Folio can't open yet."
         private const val ENCRYPTED_MARK = 0xF3D1C4DF.toInt()
         private const val CHARACTER_DEFAULTS = 0x0FA4
@@ -305,10 +317,14 @@ class PptReader private constructor(
         }
 
         private fun read(file: CompoundFile, presets: PresetLibrary): PptReader {
+            // A file saved for both old and new PowerPoint keeps the new version in a folder of its own.
+            val dual = file.enter("PP97_DUALSTORAGE")
+            // PowerPoint 95 and earlier kept a directory of their own beside the document.
+            if (!dual && "PersistentStorage Directory" in file.names()) throw PptException(TOO_OLD)
             val user = file.bytes("Current User", 1 shl 20)?.let { Record.at(it, 0) }
             if (user != null && user.u32(4) == ENCRYPTED_MARK) throw PptException(PROTECTED)
             if (file.size("PowerPoint Document") < 0) {
-                throw PptException("This presentation is in a format older than PowerPoint 97, which Folio can't open.")
+                throw PptException(TOO_OLD)
             }
             val data = file.bytes("PowerPoint Document", MOST_DOCUMENT)
                 ?: throw PptException("This presentation is too large to open.")

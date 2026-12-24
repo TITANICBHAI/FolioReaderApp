@@ -21,10 +21,21 @@ class CompoundFile private constructor(private val file: RandomAccessFile) : Clo
     private var miniStream = IntArray(0)
     private var cutoff = 4096L
     private val streams = HashMap<String, Entry>()
+    private val entries = ArrayList<Entry>()
     private val chains = HashMap<String, IntArray>()
 
-    /** The names of the streams and storages in the root. */
+    /** The names of the streams and storages in the folder being read, the root unless [enter] was called. */
     fun names(): Set<String> = streams.keys
+
+    /** Makes the storage [name] the folder that names are looked up in. False when there is no such storage. */
+    @Synchronized
+    fun enter(name: String): Boolean {
+        val storage = streams[name]?.takeIf { it.type == STORAGE } ?: return false
+        streams.clear()
+        chains.clear()
+        collect(storage.child)
+        return true
+    }
 
     /** The length of the stream [name], or -1 when there is none. */
     fun size(name: String): Long = streams[name]?.takeIf { it.type == STREAM }?.size ?: -1L
@@ -135,7 +146,7 @@ class CompoundFile private constructor(private val file: RandomAccessFile) : Clo
         }
 
         val directory = chainOf(u32(header, 0x30), fat, sectors)
-        val entries = ArrayList<Entry>()
+        entries.clear()
         for (number in directory) {
             val block = sector(number)
             var at = 0
@@ -165,10 +176,14 @@ class CompoundFile private constructor(private val file: RandomAccessFile) : Clo
         }
         miniStream = chainOf(root.start, fat, sectors)
 
-        // The root's children form a tree; walk it without recursion, and never twice over an entry.
+        collect(root.child)
+    }
+
+    /** The children of a storage form a tree; walk it without recursion, and never twice over an entry. */
+    private fun collect(first: Int) {
         val seen = HashSet<Int>()
         val waiting = ArrayList<Int>()
-        waiting.add(root.child)
+        waiting.add(first)
         while (waiting.isNotEmpty()) {
             val index = waiting.removeAt(waiting.size - 1)
             if (index < 0 || index >= entries.size || !seen.add(index)) continue
@@ -182,6 +197,7 @@ class CompoundFile private constructor(private val file: RandomAccessFile) : Clo
 
     companion object {
         private val SIGNATURE = intArrayOf(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+        private const val STORAGE = 1
         private const val STREAM = 2
         private const val MINI_SECTOR = 64
         private const val ENTRY = 128
