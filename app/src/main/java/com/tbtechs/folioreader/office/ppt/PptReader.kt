@@ -226,8 +226,13 @@ class PptReader private constructor(
         }
         builder.add(drawing.shapes)
 
+        // Not every program fills in the outline list; some keep the words on the slide only.
+        val title = tidyTitle(
+            outlineTitle(listed)
+                ?: builder.shapes.filterIsInstance<AutoShape>().firstOrNull { it.isTitle }?.text?.plainText(),
+        )
         return Slide(
-            index, width, height, background, builder.shapes, title(index), emptySet(),
+            index, width, height, background, builder.shapes, title, emptySet(),
             notesOf(atom.u32(16)),
         )
     }
@@ -240,19 +245,21 @@ class PptReader private constructor(
         return text?.replace('\r', '\n')?.replace('\u000B', '\n')?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    private fun outlineTitle(listed: Listed): String? = listed.texts.firstOrNull { it.kind == 0 || it.kind == 6 }?.text
+
+    private fun tidyTitle(text: String?): String? =
+        text?.replace('\r', ' ')?.replace('\n', ' ')?.replace('\u000B', ' ')?.trim()?.takeIf { it.isNotEmpty() }
+
     override fun title(index: Int): String? {
         val listed = slides.getOrNull(index) ?: return null
-        // Not every program fills in the outline list; some keep the words on the slide only.
-        val text = listed.texts.firstOrNull { it.kind == 0 || it.kind == 6 }?.text ?: titleOnSlide(index) ?: return null
-        return text.replace('\r', ' ').replace('\n', ' ').replace('\u000B', ' ').trim().takeIf { it.isNotEmpty() }
-    }
-
-    private fun titleOnSlide(index: Int): String? = try {
-        slide(index).shapes.filterIsInstance<AutoShape>().firstOrNull { it.isTitle }?.text?.plainText()
-    } catch (e: IOException) {
-        null
-    } catch (e: RuntimeException) {
-        null
+        tidyTitle(outlineTitle(listed))?.let { return it }
+        return try {
+            slide(index).title
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
     }
 
     override fun properties(): List<Pair<String, String>> {
