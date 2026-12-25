@@ -146,6 +146,24 @@ jobs:
           ./gradlew :app:bundleRelease --no-daemon
           unzip -l app/build/outputs/bundle/release/app-release.aab | grep 'lib/.*\.so'
 
+  # "Publish Release" gets the APKs out of an earlier run this way; this finds out here whether that works.
+  fetch:
+    name: The APKs can be fetched for a release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: app
+        run: echo "version=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/fetch-apks
+        with:
+          run-id: ${{ github.run_id }}
+          version: ${{ steps.app.outputs.version }}
+
   instrumented:
     name: Tests on Android API ${{ matrix.api }}
     runs-on: ubuntu-latest

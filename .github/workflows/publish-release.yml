@@ -1,0 +1,95 @@
+name: Publish Release
+
+# Run by hand, after "Build Release (APK + AAB)" has finished. It takes the APKs that run built, as they are,
+# and publishes them as a GitHub Release tagged v<versionName>, with release-notes/v<versionName>.md as its
+# text. Nothing is built here and no signing secret is used. The AAB is for Google Play and is not attached.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Build Release run to publish (empty: the newest successful one on this branch)'
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-release
+
+jobs:
+  publish:
+    name: Publish the release
+    runs-on: ubuntu-latest
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the build to publish
+        id: build
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list --workflow build-release.yml --branch "$GITHUB_REF_NAME" --status success \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          fi
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::No successful Build Release run on $GITHUB_REF_NAME. Run that workflow first."
+            exit 1
+          fi
+
+          # Only the release build signs with the real key, so nothing else may be published.
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" \
+            --jq '[.path, .conclusion // "unfinished", .head_sha] | @tsv')
+          read -r path conclusion sha <<< "$run"
+          case "$path" in
+            .github/workflows/build-release.yml*) ;;
+            *) echo "::error::Run $RUN_ID is not a Build Release run ($path)."; exit 1 ;;
+          esac
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Run $RUN_ID did not succeed ($conclusion)."
+            exit 1
+          fi
+
+          # The version is the one in the code that was built, not the one on the branch now.
+          gradle=$(gh api "repos/$GH_REPO/contents/app/build.gradle.kts?ref=$sha" \
+            -H "Accept: application/vnd.github.raw+json")
+          version=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' <<< "$gradle")
+          test -n "$version"
+
+          if [ ! -f "release-notes/v$version.md" ]; then
+            echo "::error::Write the release notes in release-notes/v$version.md first."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "::error::v$version already exists. Delete that release and its tag, or raise versionName and versionCode."
+            exit 1
+          fi
+
+          {
+            echo "run-id=$RUN_ID"
+            echo "sha=$sha"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing v$version from run $RUN_ID (commit $sha)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: ./.github/actions/fetch-apks
+        with:
+          run-id: ${{ steps.build.outputs.run-id }}
+          version: ${{ steps.build.outputs.version }}
+
+      - name: Publish the GitHub Release
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA: ${{ steps.build.outputs.sha }}
+        run: |
+          gh release create "v$VERSION" dist/*.apk \
+            --title "Folio Reader v$VERSION" \
+            --notes-file "release-notes/v$VERSION.md" \
+            --target "$SHA"
