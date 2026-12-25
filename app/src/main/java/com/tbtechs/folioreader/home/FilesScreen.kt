@@ -81,13 +81,15 @@ private val OPENABLE = arrayOf(
     "application/vnd.ms-powerpoint",
     "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+    "application/vnd.ms-word.document.macroEnabled.12",
     "text/plain",
     "image/*",
     // Some file managers only know a file as plain bytes; the reader checks what it really is.
     "application/octet-stream",
 )
 
-private enum class Filter(val label: String) { ALL("All"), STARRED("Starred"), PDF("PDF"), SLIDES("Slides"), OTHER("Other") }
+private enum class Filter(val label: String) { ALL("All"), STARRED("Starred"), PDF("PDF"), WORD("Word"), SLIDES("Slides"), OTHER("Other") }
 
 /** Opens a file chosen in the system picker, keeping the permission to read it again. */
 fun openPicked(context: Context, uri: Uri) {
@@ -130,8 +132,9 @@ fun FilesScreen(modifier: Modifier = Modifier) {
             Filter.ALL -> true
             Filter.STARRED -> entry.starred
             Filter.PDF -> kind == DocKind.PDF
+            Filter.WORD -> kind == DocKind.WORD
             Filter.SLIDES -> kind == DocKind.SLIDES
-            Filter.OTHER -> kind != DocKind.PDF && kind != DocKind.SLIDES
+            Filter.OTHER -> kind == DocKind.TEXT || kind == DocKind.IMAGE
         }
         matches && (!searching || entry.name.contains(query.trim(), ignoreCase = true))
     }
