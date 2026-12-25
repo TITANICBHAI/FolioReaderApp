@@ -1,0 +1,158 @@
+package com.tbtechs.folioreader.tools
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tbtechs.folioreader.R
+import com.tbtechs.folioreader.data.formatSize
+import com.tbtechs.folioreader.ui.Choices
+import com.tbtechs.folioreader.ui.ToolButton
+
+@Composable
+fun PicturesScreen(model: PicturesModel, onBack: () -> Unit) {
+    val items by model.items.collectAsStateWithLifecycle()
+    val options by model.options.collectAsStateWithLifecycle()
+    val work by model.work.collectAsStateWithLifecycle()
+    var name by rememberSaveable { mutableStateOf("Pictures") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { model.add(it) }
+    val leave: () -> Unit = {
+        if (work !is Work.Running) {
+            model.reset()
+            onBack()
+        }
+    }
+    BackHandler(onBack = leave)
+
+    ToolScaffold(
+        title = "Pictures to PDF",
+        onBack = leave,
+        bottomBar = {
+            if (items.isNotEmpty()) {
+                Surface(tonalElevation = 3.dp) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "${countOf(items.size, "picture")} → ${countOf(items.size, "page")}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(onClick = { model.create(name) }, modifier = Modifier.fillMaxWidth()) { Text("Create PDF") }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        if (items.isEmpty()) {
+            EmptyPrompt(
+                icon = R.drawable.ic_images,
+                title = "Make a PDF from pictures",
+                body = "Photos, screenshots and scans. Each picture becomes a page, in the order you choose.",
+                button = "Choose pictures",
+                modifier = Modifier.padding(padding),
+            ) { picker.launch(arrayOf("image/*")) }
+        } else {
+            LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+                itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                    ListItem(
+                        leadingContent = { Thumbnail(model, item) },
+                        headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = {
+                            Text("Page ${index + 1}" + if (item.size >= 0) " · ${formatSize(item.size)}" else "")
+                        },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ToolButton(R.drawable.ic_up, "Move up", enabled = index > 0) { model.move(item.id, -1) }
+                                ToolButton(R.drawable.ic_down, "Move down", enabled = index < items.lastIndex) {
+                                    model.move(item.id, 1)
+                                }
+                                ToolButton(R.drawable.ic_close, "Remove ${item.name}") { model.remove(item.id) }
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                }
+                item {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Add more pictures") }
+
+                        Text("Page size", style = MaterialTheme.typography.titleSmall)
+                        Choices(PageSize.entries.map { it to it.label }, options.page) { size ->
+                            model.change { it.copy(page = size) }
+                        }
+                        if (options.page != PageSize.PICTURE) {
+                            Text("Margin", style = MaterialTheme.typography.titleSmall)
+                            Choices(Margin.entries.map { it to it.label }, options.margin) { margin ->
+                                model.change { it.copy(margin = margin) }
+                            }
+                        }
+                        Text("Picture quality", style = MaterialTheme.typography.titleSmall)
+                        Choices(Quality.entries.map { it to it.label }, options.quality) { quality ->
+                            model.change { it.copy(quality = quality) }
+                        }
+                        Text(
+                            "Smaller pictures make a smaller file. Photos that are already small are kept exactly as they are.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        NameField(name, { name = it })
+                    }
+                }
+            }
+        }
+    }
+
+    WorkHost(
+        work = work,
+        runningText = "Creating the PDF",
+        onCancel = model::cancel,
+        onDismiss = model::dismissWork,
+        onDone = {
+            model.reset()
+            onBack()
+        },
+    )
+}
+
+@Composable
+private fun Thumbnail(model: PicturesModel, picture: Picture) {
+    val image by produceState<Bitmap?>(model.cached(picture), picture.id) {
+        if (value == null) value = model.thumbnail(picture)
+    }
+    Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        image?.let {
+            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+    }
+}

@@ -1,0 +1,902 @@
+{
+ "slides": 7,
+ "checks": [
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 1.2,
+   "y": 0.9,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "rectangle fill"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 0.2,
+   "y": 0.2,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "slide background shows around the shapes"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 3.2,
+   "y": 0.9,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "ellipse fill"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 2.46,
+   "y": 0.46,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "an ellipse leaves its corners empty"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 5.2,
+   "y": 0.9,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "rounded rectangle fill"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 4.42,
+   "y": 0.42,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "a rounded rectangle has round corners"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 6.5,
+   "y": 0.9,
+   "rgb": "E6001A",
+   "tol": 30,
+   "what": "gradient starts red"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 7.2,
+   "y": 0.9,
+   "rgb": "800080",
+   "tol": 30,
+   "what": "gradient is purple in the middle"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 7.9,
+   "y": 0.9,
+   "rgb": "1A00E6",
+   "tol": 30,
+   "what": "gradient ends blue"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 9.0,
+   "y": 0.9,
+   "rgb": "807966",
+   "tol": 14,
+   "what": "50 percent black over the background"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 1.5,
+   "y": 1.8,
+   "rgb": "7030A0",
+   "tol": 16,
+   "what": "a bar turned a quarter turn reaches up"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 0.45,
+   "y": 2.8,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "and no longer reaches sideways"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 3.2,
+   "y": 2.22,
+   "rgb": "C00000",
+   "tol": 16,
+   "what": "a square turned 45 degrees points up"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 3.65,
+   "y": 3.25,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "and its corner has moved away"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 4.6,
+   "y": 2.5,
+   "rgb": "00B0F0",
+   "tol": 16,
+   "what": "a flipped arrow has its head on the left"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 5.35,
+   "y": 2.45,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "and nothing where the head used to be"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 7.9,
+   "y": 2.0,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "a thick line"
+  },
+  {
+   "kind": "mix",
+   "slide": 0,
+   "box": [
+    6.2,
+    2.48,
+    9.6,
+    2.52
+   ],
+   "a": "C00000",
+   "b": "FFF2CC",
+   "min": 300,
+   "tol": 24,
+   "what": "a dashed line has both dashes and gaps"
+  },
+  {
+   "kind": "ink",
+   "slide": 0,
+   "box": [
+    9.36,
+    2.9,
+    9.5,
+    2.96
+   ],
+   "min": 20,
+   "what": "an arrow head at the end of a line is wider than the line"
+  },
+  {
+   "kind": "mix",
+   "slide": 0,
+   "box": [
+    0.5,
+    4.1,
+    1.8,
+    4.9
+   ],
+   "a": "000000",
+   "b": "FFFFFF",
+   "min": 400,
+   "tol": 40,
+   "what": "a pattern fill has both of its colours"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 3.1,
+   "y": 4.93,
+   "rgb": "666152",
+   "tol": 18,
+   "what": "a shadow falls below and to the right of its shape"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 3.1,
+   "y": 4.5,
+   "rgb": "4472C4",
+   "tol": 16,
+   "what": "the shape itself is on top of its shadow"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 4.9,
+   "y": 4.7,
+   "rgb": "7F6000",
+   "tol": 16,
+   "what": "a drawn triangle"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 4.5,
+   "y": 4.2,
+   "rgb": "FFF2CC",
+   "tol": 16,
+   "what": "is empty outside its sides"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 7.0,
+   "y": 4.5,
+   "rgb": "FFFFFF",
+   "tol": 40,
+   "what": "a radial gradient is light in its centre"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 6.25,
+   "y": 4.05,
+   "rgb": "000000",
+   "tol": 60,
+   "what": "and dark in its corners"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 8.9,
+   "y": 4.5,
+   "rgb": "FFFFFF",
+   "tol": 16,
+   "what": "an outlined shape keeps its fill"
+  },
+  {
+   "kind": "pixel",
+   "slide": 0,
+   "x": 8.2,
+   "y": 4.5,
+   "rgb": "FF0000",
+   "tol": 40,
+   "what": "and its outline is drawn on its edge"
+  },
+  {
+   "kind": "text",
+   "slide": 1,
+   "contains": "Probe Title Text",
+   "what": "the title can be found in the page text"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    0.5,
+    0.3,
+    9.5,
+    1.55
+   ],
+   "min": 400,
+   "what": "the title is drawn"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    0.5,
+    1.8,
+    3.4,
+    2.3
+   ],
+   "min": 150,
+   "what": "left aligned text is drawn at the left"
+  },
+  {
+   "kind": "clear",
+   "slide": 1,
+   "box": [
+    3.9,
+    1.8,
+    4.7,
+    2.8
+   ],
+   "tol": 10,
+   "what": "and leaves the right of its box empty"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    6.3,
+    1.8,
+    8.2,
+    2.3
+   ],
+   "min": 100,
+   "what": "centred text is drawn in the middle"
+  },
+  {
+   "kind": "clear",
+   "slide": 1,
+   "box": [
+    5.0,
+    1.8,
+    5.9,
+    2.8
+   ],
+   "tol": 10,
+   "what": "and leaves its left side empty"
+  },
+  {
+   "kind": "clear",
+   "slide": 1,
+   "box": [
+    8.7,
+    1.8,
+    9.5,
+    2.8
+   ],
+   "tol": 10,
+   "what": "and its right side empty"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    3.0,
+    3.0,
+    4.7,
+    3.5
+   ],
+   "min": 100,
+   "what": "right aligned text is drawn at the right"
+  },
+  {
+   "kind": "clear",
+   "slide": 1,
+   "box": [
+    0.5,
+    3.0,
+    1.5,
+    3.8
+   ],
+   "tol": 10,
+   "what": "and leaves the left of its box empty"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    5.0,
+    3.9,
+    9.5,
+    4.5
+   ],
+   "min": 100,
+   "what": "bottom anchored text sits at the bottom of its box"
+  },
+  {
+   "kind": "clear",
+   "slide": 1,
+   "box": [
+    5.0,
+    3.0,
+    9.5,
+    3.7
+   ],
+   "tol": 10,
+   "what": "and leaves the top of its box empty"
+  },
+  {
+   "kind": "ink",
+   "slide": 1,
+   "box": [
+    5.0,
+    4.8,
+    9.5,
+    5.5
+   ],
+   "min": 100,
+   "what": "middle anchored text is drawn"
+  },
+  {
+   "kind": "mix",
+   "slide": 1,
+   "box": [
+    0.5,
+    4.2,
+    4.7,
+    4.8
+   ],
+   "a": "FFFF00",
+   "b": "FFFFFF",
+   "min": 300,
+   "tol": 30,
+   "what": "highlighted text has a yellow background"
+  },
+  {
+   "kind": "link",
+   "slide": 1,
+   "uri": "https://example.com/probe",
+   "what": "the hyperlink is found"
+  },
+  {
+   "kind": "mix",
+   "slide": 1,
+   "box": [
+    0.5,
+    5.2,
+    3.0,
+    5.8
+   ],
+   "a": "0000FF",
+   "b": "FFFFFF",
+   "min": 80,
+   "tol": 60,
+   "what": "a hyperlink is drawn in the link colour"
+  },
+  {
+   "kind": "text",
+   "slide": 1,
+   "contains": "Link text",
+   "what": "the link text is in the page text"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    0.55,
+    1.65,
+    0.95,
+    2.05
+   ],
+   "min": 15,
+   "what": "the first line has a number"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    0.55,
+    2.0,
+    0.95,
+    2.45
+   ],
+   "min": 15,
+   "what": "the second line has a number"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    0.55,
+    2.4,
+    0.95,
+    2.85
+   ],
+   "min": 15,
+   "what": "the third line has a number"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    1.05,
+    1.65,
+    2.2,
+    2.05
+   ],
+   "min": 60,
+   "what": "and its text is next to the number"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    5.05,
+    1.65,
+    5.4,
+    2.05
+   ],
+   "min": 15,
+   "what": "a bullet is drawn"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    5.5,
+    1.65,
+    6.2,
+    2.05
+   ],
+   "min": 30,
+   "what": "and the text follows it"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    0.5,
+    3.6,
+    3.5,
+    4.6
+   ],
+   "min": 400,
+   "what": "shrunk text is drawn"
+  },
+  {
+   "kind": "clear",
+   "slide": 2,
+   "box": [
+    0.5,
+    4.75,
+    3.5,
+    5.6
+   ],
+   "tol": 10,
+   "what": "and stays inside its box"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    5.0,
+    3.6,
+    9.5,
+    4.3
+   ],
+   "min": 80,
+   "what": "double spaced lines: the first is drawn"
+  },
+  {
+   "kind": "ink",
+   "slide": 2,
+   "box": [
+    5.0,
+    4.4,
+    9.5,
+    5.6
+   ],
+   "min": 80,
+   "what": "and the second is further down than a single spaced line would be"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 0.8,
+   "y": 0.8,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "picture quarter FF0000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 1.8,
+   "y": 0.8,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "picture quarter 00B050"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 0.8,
+   "y": 1.8,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "picture quarter 0070C0"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 1.8,
+   "y": 1.8,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "picture quarter FFC000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 3.55,
+   "y": 1.3,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "a cropped picture shows only the part that is left"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 2.75,
+   "y": 0.5,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "all the way to its corner"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 2.555,
+   "y": 1.3,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "the first column of a cropped picture has nothing blended in from the part that was cut off"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 3.55,
+   "y": 0.305,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "and neither has its first row"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 5.3,
+   "y": 0.8,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "turned picture quarter 0070C0"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 6.3,
+   "y": 0.8,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "turned picture quarter FF0000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 5.3,
+   "y": 1.8,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "turned picture quarter FFC000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 6.3,
+   "y": 1.8,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "turned picture quarter 00B050"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 7.55,
+   "y": 0.8,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "mirrored picture quarter 00B050"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 8.55,
+   "y": 0.8,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "mirrored picture quarter FF0000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 7.55,
+   "y": 1.8,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "mirrored picture quarter FFC000"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 8.55,
+   "y": 1.8,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "mirrored picture quarter 0070C0"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 0.8,
+   "y": 3.3,
+   "rgb": "FF8080",
+   "tol": 24,
+   "what": "a picture at 50 percent shows its red as pink over white"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 3.05,
+   "y": 3.3,
+   "rgb": "FF0000",
+   "tol": 40,
+   "what": "a JPEG picture is decoded"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 4.05,
+   "y": 4.3,
+   "rgb": "FFC000",
+   "tol": 40,
+   "what": "all of it"
+  },
+  {
+   "kind": "mix",
+   "slide": 3,
+   "box": [
+    4.8,
+    2.8,
+    6.8,
+    4.8
+   ],
+   "a": "FF0000",
+   "b": "FFC000",
+   "min": 3000,
+   "tol": 40,
+   "what": "a tiny picture is stretched to its frame"
+  },
+  {
+   "kind": "pixel",
+   "slide": 3,
+   "x": 7.55,
+   "y": 3.3,
+   "rgb": "4C4C4C",
+   "tol": 50,
+   "what": "a gray scale picture has no colour"
+  },
+  {
+   "kind": "pixel",
+   "slide": 4,
+   "x": 2.5,
+   "y": 1.9,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "a picture background fills the slide: top left"
+  },
+  {
+   "kind": "pixel",
+   "slide": 4,
+   "x": 7.5,
+   "y": 1.9,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "top right"
+  },
+  {
+   "kind": "pixel",
+   "slide": 4,
+   "x": 2.5,
+   "y": 5.6,
+   "rgb": "0070C0",
+   "tol": 16,
+   "what": "bottom left"
+  },
+  {
+   "kind": "pixel",
+   "slide": 4,
+   "x": 7.5,
+   "y": 5.6,
+   "rgb": "FFC000",
+   "tol": 16,
+   "what": "bottom right"
+  },
+  {
+   "kind": "pixel",
+   "slide": 5,
+   "x": 9.3,
+   "y": 0.55,
+   "rgb": "4F81BD",
+   "tol": 16,
+   "what": "the header row has the table style's colour"
+  },
+  {
+   "kind": "pixel",
+   "slide": 5,
+   "x": 9.3,
+   "y": 1.1,
+   "rgb": "D0D8E8",
+   "tol": 22,
+   "what": "the first band is lighter"
+  },
+  {
+   "kind": "pixel",
+   "slide": 5,
+   "x": 9.3,
+   "y": 1.6,
+   "rgb": "E9EDF4",
+   "tol": 22,
+   "what": "the next row is lighter still"
+  },
+  {
+   "kind": "pixel",
+   "slide": 5,
+   "x": 9.3,
+   "y": 2.3,
+   "rgb": "FFE080",
+   "tol": 16,
+   "what": "a cell can have its own colour"
+  },
+  {
+   "kind": "text",
+   "slide": 5,
+   "contains": "Head 1",
+   "what": "the table text is in the page text"
+  },
+  {
+   "kind": "text",
+   "slide": 5,
+   "contains": "r2c2",
+   "what": "all of it"
+  },
+  {
+   "kind": "mix",
+   "slide": 5,
+   "box": [
+    0.5,
+    0.5,
+    3.5,
+    1.0
+   ],
+   "a": "4F81BD",
+   "b": "FFFFFF",
+   "min": 100,
+   "tol": 30,
+   "what": "the header text is white on the header colour"
+  },
+  {
+   "kind": "pixel",
+   "slide": 6,
+   "x": 5.5,
+   "y": 1.5,
+   "rgb": "FF0000",
+   "tol": 16,
+   "what": "the first shape of a group"
+  },
+  {
+   "kind": "pixel",
+   "slide": 6,
+   "x": 7.0,
+   "y": 1.5,
+   "rgb": "00B050",
+   "tol": 16,
+   "what": "and the second"
+  },
+  {
+   "kind": "pixel",
+   "slide": 6,
+   "x": 2.2,
+   "y": 4.5,
+   "rgb": "7030A0",
+   "tol": 16,
+   "what": "a group drawn larger than its shapes' own space scales them"
+  },
+  {
+   "kind": "pixel",
+   "slide": 6,
+   "x": 2.7,
+   "y": 4.5,
+   "rgb": "FFFFFF",
+   "tol": 16,
+   "what": "and only as much as that"
+  }
+ ]
+}

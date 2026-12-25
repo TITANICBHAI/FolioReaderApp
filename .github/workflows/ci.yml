@@ -1,0 +1,185 @@
+name: CI
+
+on:
+  push:
+    branches: [reader-overhaul]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDK_PACKAGES: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;3.31.5"
+
+jobs:
+  build:
+    name: Build and check the APKs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.SDK_PACKAGES }}
+          accept-android-sdk-licenses: true
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Throwaway signing keys
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -keystore ci-release.jks -storepass android -keypass android \
+            -alias folioreader -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CI,O=CI,C=US"
+
+      # Real .ppt and .docx files to read: the public samples of the Apache POI project, at a fixed commit.
+      - name: Fetch sample presentations and documents
+        run: |
+          git init -q "$RUNNER_TEMP/poi"
+          cd "$RUNNER_TEMP/poi"
+          git remote add origin https://github.com/apache/poi
+          git sparse-checkout set test-data/slideshow test-data/document
+          git fetch -q --depth 1 --filter=blob:none origin f88121831b1113bd2c2338d0f34b826ec8e793ff
+          git checkout -q FETCH_HEAD
+
+      - name: Unit tests
+        env:
+          PPT_SAMPLES: ${{ runner.temp }}/poi/test-data/slideshow
+          DOCX_SAMPLES: ${{ runner.temp }}/poi/test-data/document
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: What became of the sample presentations
+        if: always()
+        run: cat app/build/ppt-samples.txt || true
+
+      - name: What became of the sample documents
+        if: always()
+        run: cat app/build/docx-samples.txt || true
+
+      - name: Unit test counts
+        if: always()
+        run: python3 .github/scripts/test-summary.py app/build/test-results/testDebugUnitTest | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the PDFs the unit tests wrote with qpdf
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qpdf > /dev/null
+          count=0
+          for pdf in app/build/pdfkit-test/*.pdf; do
+            case "$pdf" in
+              */protected-*) qpdf --password=secret --check "$pdf" ;;
+              *) qpdf --check "$pdf" ;;
+            esac
+            count=$((count + 1))
+          done
+          test "$count" -ge 5
+
+      - name: Build debug and release
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/ci-release.jks
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: APK sizes
+        run: |
+          {
+            echo '### APK sizes'
+            echo '| file | bytes |'
+            echo '| --- | --- |'
+            find app/build/outputs/apk -name '*.apk' | sort | while read -r apk; do
+              echo "| ${apk#app/build/outputs/apk/} | $(stat -c %s "$apk") |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          apk=$(find app/build/outputs/apk/release -name '*arm64*.apk' | head -1)
+          echo "== contents of $apk (bytes, compressed bytes, name)"
+          unzip -v "$apk" | awk 'NR>3 && NF>=8 {print $1, $3, $8}' | sort -nr | head -25
+
+      - name: Native libraries are packaged and ready for 16 KB pages
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in $(find app/build/outputs/apk/release -name '*.apk' | sort); do
+            echo "== $apk"
+            "$build_tools/zipalign" -c -P 16 4 "$apk"
+            rm -rf /tmp/apk && mkdir /tmp/apk && unzip -q "$apk" 'lib/*' -d /tmp/apk
+            for lib in $(find /tmp/apk/lib -name '*.so' | sort); do
+              align=$(readelf -lW "$lib" | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')
+              echo "${lib#/tmp/apk/} align: $align"
+              # 16 KB pages only exist on 64-bit devices.
+              case "$lib" in
+                */arm64-v8a/*|*/x86_64/*) test "$align" = "0x4000 " ;;
+              esac
+            done
+            for abi in $(ls /tmp/apk/lib); do
+              test -f "/tmp/apk/lib/$abi/libfolio.so"
+              test -f "/tmp/apk/lib/$abi/libpdfium.so"
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folio-apks
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  instrumented:
+    name: Tests on Android API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.SDK_PACKAGES }}
+          accept-android-sdk-licenses: true
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Throwaway debug key
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+
+      - name: Run tests on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/scripts/emulator-tests.sh
+
+      - name: Show failures
+        if: failure()
+        run: |
+          find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A80 '<failure' {} + | head -600 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-api${{ matrix.api }}
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/connected_android_test_additional_output/
+          if-no-files-found: ignore
+          retention-days: 14

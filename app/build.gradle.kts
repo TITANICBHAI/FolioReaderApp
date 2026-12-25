@@ -1,35 +1,120 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.net.URI
+import java.security.MessageDigest
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.hilt.android)
-  alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
+}
+
+/**
+ * Downloads the prebuilt PDFium libraries (https://github.com/bblanchon/pdfium-binaries),
+ * checks each archive against a pinned SHA-256 and unpacks it into one folder per ABI.
+ */
+abstract class FetchPdfium : DefaultTask() {
+  @get:Input abstract val release: Property<String>
+  @get:Input abstract val packages: MapProperty<String, String>
+  @get:Input abstract val checksums: MapProperty<String, String>
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @get:Inject abstract val files: FileSystemOperations
+  @get:Inject abstract val archives: ArchiveOperations
+
+  @TaskAction
+  fun fetch() {
+    packages.get().forEach { (abi, arch) ->
+      val name = "pdfium-android-$arch.tgz"
+      val archive = temporaryDir.resolve("${release.get()}-$name")
+      val expected = checksums.get().getValue(arch)
+      if (!archive.isFile || sha256(archive) != expected) {
+        val url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F${release.get()}/$name"
+        logger.lifecycle("Downloading $url")
+        val connection = URI(url).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 120_000
+        connection.getInputStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        check(sha256(archive) == expected) { "Checksum mismatch for $name" }
+      }
+      files.sync {
+        from(archives.tarTree(archives.gzip(archive)))
+        into(outputDir.get().dir(abi))
+        include("lib/libpdfium.so", "include/**", "LICENSE", "licenses/**")
+      }
+    }
+  }
+
+  private fun sha256(file: File): String =
+    MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+}
+
+val pdfiumDir = layout.buildDirectory.dir("pdfium")
+
+val fetchPdfium = tasks.register<FetchPdfium>("fetchPdfium") {
+  release.set("8179")
+  packages.set(mapOf("arm64-v8a" to "arm64", "armeabi-v7a" to "arm", "x86_64" to "x64"))
+  checksums.set(
+    mapOf(
+      "arm64" to "e74f8d3deb968dcf7e09a15152f19393df932ffc4e519149e61e8e0ee15c9753",
+      "arm" to "e4270c933ba496681cde6274389b598d97383403acb75ec10fe8b8de1aa51007",
+      "x64" to "fd7f3afdae094549e77b44a95e88ff00cb59e84ba5eb5fc79470ccf10c85ccf9",
+    )
+  )
+  outputDir.set(pdfiumDir)
+}
+
+// The native build needs PDFium's headers and libraries in place first.
+tasks.configureEach {
+  if (name == "preBuild" || name.startsWith("configureCMake") || name.startsWith("buildCMake")) {
+    dependsOn(fetchPdfium)
+  }
 }
 
 android {
   namespace = "com.tbtechs.folioreader"
-  compileSdk = 35
+  compileSdk = 36
+  ndkVersion = "29.0.14206865"
 
   defaultConfig {
     applicationId = "com.tbtechs.folioreader"
-    minSdk = 26
-    targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    minSdk = 29
+    targetSdk = 36
+    versionCode = 2
+    versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    externalNativeBuild {
+      cmake {
+        arguments += "-DPDFIUM_ROOT=${pdfiumDir.get().asFile.absolutePath}"
+        arguments += "-DANDROID_STL=none"
+      }
+    }
   }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.31.5"
+    }
+  }
+
+  // One small APK per CPU type, plus a universal one.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a", "x86_64")
+      isUniversalApk = true
+    }
+  }
+
+  androidResources { localeFilters += "en" }
 
   signingConfigs {
     create("release") {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("KEY_ALIAS") ?: "folioreader"
+      keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "folioreader"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
@@ -42,8 +127,8 @@ android {
 
   buildTypes {
     release {
-      isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
@@ -53,87 +138,43 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
-  buildFeatures {
-    compose = true
-    buildConfig = true
-  }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  buildFeatures { compose = true }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
   }
+  packaging {
+    // Libraries bring 32-bit x86 code that Folio does not build for; leave that CPU type out.
+    jniLibs { excludes += "lib/x86/**" }
+    resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") }
+  }
 }
-
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-}
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
+  implementation(libs.androidx.compose.animation)
+  implementation(libs.androidx.compose.foundation)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
-  implementation(libs.androidx.compose.ui.graphics)
-  implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
-  implementation(libs.androidx.appcompat)
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
-  implementation(libs.androidx.navigation.compose)
-
-  // Hilt
-  implementation(libs.hilt.android)
-  ksp(libs.hilt.android.compiler)
-  implementation(libs.androidx.hilt.navigation.compose)
-
-  // Room
-  implementation(libs.androidx.room.ktx)
-  implementation(libs.androidx.room.runtime)
-  ksp(libs.androidx.room.compiler)
-
-  // Coroutines
   implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
 
-  // DataStore & Security Crypto
-  implementation(libs.androidx.datastore.preferences)
-  implementation(libs.androidx.security.crypto)
-
-  // Accompanist Permissions
-  implementation(libs.accompanist.permissions)
-
-  // Nearby Connections (Classroom Mode)
-  implementation(libs.play.services.nearby)
-
-  // PDF, OCR, ML Kit & Generative AI
-  implementation(libs.pdfbox.android)
-  implementation(libs.mlkit.text.recognition)
-  implementation(libs.mlkit.translate)
-  implementation(libs.google.generativeai)
-
-  testImplementation(libs.androidx.compose.ui.test.junit4)
-  testImplementation(libs.androidx.core)
-  testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
-  testImplementation(libs.robolectric)
-  testImplementation(libs.roborazzi)
-  testImplementation(libs.roborazzi.compose)
-  testImplementation(libs.roborazzi.junit.rule)
+
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
-  androidTestImplementation(libs.androidx.runner)
+  androidTestImplementation(libs.androidx.test.core)
+  androidTestImplementation(libs.androidx.test.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
-  debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// A failing unit test shows its whole message in the build log, not only the name of the test.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+  }
 }

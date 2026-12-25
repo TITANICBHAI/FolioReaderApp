@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Open book, used for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M30,36h19c2.8,0 5,2.2 5,5v33c-1.2,-1.8 -3.2,-3 -5.5,-3H30zM78,36H59c-2.8,0 -5,2.2 -5,5v33c1.2,-1.8 3.2,-3 5.5,-3H78z" />
+</vector>
