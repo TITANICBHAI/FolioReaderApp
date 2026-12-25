@@ -52,6 +52,11 @@ Release builds read `KEYSTORE_PATH` (default `my-upload-key.jks`),
 `STORE_PASSWORD`, `KEY_ALIAS` (default `folioreader`) and `KEY_PASSWORD`. Do not
 commit a keystore or passwords.
 
+On GitHub, `build-debug.yml` builds a debug APK on pushes to `main`, and
+`build-release.yml` (run by hand) builds the signed APK and AAB. The release one
+needs the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`,
+`RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Keep a backup of the keystore.
+
 ## Layout
 
 ```text
