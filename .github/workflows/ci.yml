@@ -120,12 +120,31 @@ jobs:
             done
           done
 
-      - uses: actions/upload-artifact@v4
+      - name: Name the APKs
+        id: apks
+        run: |
+          .github/scripts/collect-apks.sh debug
+          .github/scripts/collect-apks.sh release
+          echo "version=$(sed -nE 's/.*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/upload-apks
         with:
-          name: folio-apks
-          path: app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          version: ${{ steps.apks.outputs.version }}
+
+      - uses: ./.github/actions/upload-apks
+        with:
+          version: ${{ steps.apks.outputs.version }}
+          suffix: -debug
+
+      # The release workflow builds this too; building it here finds a broken bundle before a release does.
+      - name: Build the app bundle
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/ci-release.jks
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
+        run: |
+          ./gradlew :app:bundleRelease --no-daemon
+          unzip -l app/build/outputs/bundle/release/app-release.aab | grep 'lib/.*\.so'
 
   instrumented:
     name: Tests on Android API ${{ matrix.api }}

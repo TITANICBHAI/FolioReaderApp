@@ -29,7 +29,7 @@ object Housekeeping {
     }
 
     /**
-     * Version 1 kept a dictionary database, vocabulary, an API key store, OCR and translation
+     * The app before the rebuild kept a dictionary database, vocabulary, an API key store, OCR and translation
      * caches and a copy of the last PDF. None of it is used any more.
      */
     private fun removeVersion1Data(context: Context) {
@@ -55,7 +55,7 @@ object Housekeeping {
         }
     }
 
-    /** Files that version 1 still has permission to read show up in the new file list. */
+    /** Files the old app still has permission to read show up in the new file list. */
     private fun importPermissions(context: Context, library: Library) {
         for (permission in context.contentResolver.persistedUriPermissions) {
             if (!permission.isReadPermission) continue
