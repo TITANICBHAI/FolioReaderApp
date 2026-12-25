@@ -14,8 +14,9 @@ import com.tbtechs.folioreader.doc.TextPage
 const val UNITS = 10f
 
 /**
- * One page of a non-PDF document as a list of drawing steps in layout units, plus the text runs
- * needed for search, selection and copy.
+ * One page of a non-PDF document as a list of drawing steps, plus the text runs needed for search,
+ * selection and copy. [width] and [height] are the page's size in points; the drawing steps work in
+ * layout units, [UNITS] to a point.
  */
 class CanvasPage(val width: Float, val height: Float, var background: Int = Color.WHITE) {
     private val ops = ArrayList<(Canvas) -> Unit>()

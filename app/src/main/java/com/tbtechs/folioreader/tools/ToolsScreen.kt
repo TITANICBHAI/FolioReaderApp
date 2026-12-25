@@ -89,8 +89,8 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Make a PDF from photos, screenshots or scans.",
             ) { onOpen(Tool.PICTURES) }
             ToolCard(
-                R.drawable.ic_slides, "Slides or text to PDF",
-                "Make a PDF from a PowerPoint or text file.",
+                R.drawable.ic_slides, "Documents to PDF",
+                "Make a PDF from a Word, PowerPoint or text file.",
             ) { onOpen(Tool.TO_PDF) }
             ToolCard(
                 R.drawable.ic_image, "PDF to pictures",

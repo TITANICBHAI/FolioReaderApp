@@ -54,16 +54,18 @@ abstract class CanvasDocument : Document {
 
     /** A blank page of the right size that says why there is nothing on it. */
     private fun damagedPage(index: Int): CanvasPage {
-        val page = CanvasPage(pageWidth(index) * UNITS, pageHeight(index) * UNITS)
+        val page = CanvasPage(pageWidth(index), pageHeight(index))
+        val width = page.width * UNITS
+        val height = page.height * UNITS
         val message = damagedMessage
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = Color.rgb(0x75, 0x75, 0x75)
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = (page.width / 30f).coerceAtLeast(10f)
-        val room = page.width * 0.9f
+        paint.textSize = width / 30f
+        val room = width * 0.9f
         val wide = paint.measureText(message)
         if (wide > room && wide > 0f) paint.textSize *= room / wide
-        page.add { canvas -> canvas.drawText(message, page.width / 2f, page.height / 2f, paint) }
+        page.add { canvas -> canvas.drawText(message, width / 2f, height / 2f, paint) }
         return page
     }
 

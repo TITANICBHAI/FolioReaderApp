@@ -77,14 +77,15 @@ fun PdfTextScreen(model: PdfTextModel, onBack: () -> Unit) {
 }
 
 private val TO_PDF = OneFileText(
-    title = "Slides or text to PDF",
+    title = "Documents to PDF",
     icon = R.drawable.ic_slides,
-    heading = "Make a PDF from slides or text",
-    body = "Works with PowerPoint files (.pptx or .ppt) and plain text files. The text in the PDF can be searched.",
+    heading = "Make a PDF from a document",
+    body = "Works with Word (.docx), PowerPoint (.pptx or .ppt) and plain text files. The text in the PDF can be searched.",
     action = "Make PDF",
     running = "Making the PDF",
     thing = "file",
     types = arrayOf(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
         "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
@@ -96,6 +97,6 @@ private val TO_PDF = OneFileText(
 @Composable
 fun ToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
     OneFileScreen(model, TO_PDF, onBack, onRun = model::convert, defaultName = { it.stem }) {
-        Hint("Animations and transitions can't be part of a PDF: each slide becomes one page.")
+        Hint("Animations and transitions can't be part of a PDF: each slide becomes one page. Word pages may break in slightly different places than in Word.")
     }
 }

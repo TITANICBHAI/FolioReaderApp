@@ -41,7 +41,7 @@ class WordDocument private constructor(
         val laid = pages[page]
         val section = laid.section
         val setup = section.setup
-        val canvasPage = CanvasPage(setup.width * UNITS, setup.height * UNITS)
+        val canvasPage = CanvasPage(setup.width, setup.height)
         val setting = Setting(pictures, laid.number, pages.size, bookmarks::get, MAX_PICTURE_HEIGHT)
         val left = setup.left * UNITS
         val textWidth = max((setup.width - setup.left - setup.right) * UNITS, 72f * UNITS)

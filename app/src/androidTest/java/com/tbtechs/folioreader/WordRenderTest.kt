@@ -3,6 +3,8 @@ package com.tbtechs.folioreader
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.util.Base64
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.doc.DocKind
@@ -14,7 +16,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.CRC32
 import kotlin.math.roundToInt
 
 /**
@@ -44,6 +48,27 @@ class WordRenderTest {
     }
 
     private fun text(document: Document, page: Int) = document.textPage(page)?.text.orEmpty()
+
+    private fun draw(document: Document, page: Int): Bitmap {
+        val width = 612
+        val height = (width * document.pageHeight(page) / document.pageWidth(page)).roundToInt()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        assertTrue(document.render(page, bitmap, 0, 0, width, height))
+        return bitmap
+    }
+
+    /** Writes the picture to the log, where the CI script picks it up so that the page can be looked at. */
+    private fun show(name: String, bitmap: Bitmap) {
+        val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val crc = CRC32().also { it.update(png) }.value
+        Log.i("FolioRender", "BEGIN $name ${png.size} ${crc.toString(16)}")
+        for (piece in Base64.encodeToString(png, Base64.NO_WRAP).chunked(3000)) {
+            Log.i("FolioRender", piece)
+            // The log is a small ring buffer; give the reader on the other end time to keep up.
+            Thread.sleep(8)
+        }
+        Log.i("FolioRender", "END $name")
+    }
 
     @Test
     fun thePagesHoldWhatTheyShould() {
@@ -80,10 +105,11 @@ class WordRenderTest {
     @Test
     fun theShadedCellAndThePictureAreDrawn() {
         val document = open()
-        val width = 612
-        val height = (width * document.pageHeight(0) / document.pageWidth(0)).roundToInt()
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        assertTrue(document.render(0, bitmap, 0, 0, width, height))
+        for (page in 1 until document.pageCount) show("word-page-${page + 1}", draw(document, page))
+        val bitmap = draw(document, 0)
+        show("word-page-1", bitmap)
+        val width = bitmap.width
+        val height = bitmap.height
 
         val words = document.textPage(0)!!
         val at = words.text.indexOf("R1C1")

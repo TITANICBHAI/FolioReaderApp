@@ -29,7 +29,7 @@ make are marked **(my call)** so they are easy to change.
 | Images and plain text | built, CI green |
 | PowerPoint (.pptx/.ppsx/.potx) | in progress |
 | Old PowerPoint (.ppt) | planned |
-| Word (.docx) | planned |
+| Word (.docx) | built |
 | **Screen orientation: Auto, Portrait or Landscape, whatever the phone's auto-rotate setting** | planned (below) |
 
 **Orientation.** The reader menu gets "Screen orientation": Auto (follows the phone), Portrait, Landscape.
