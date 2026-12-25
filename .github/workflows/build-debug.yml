@@ -63,7 +63,6 @@ jobs:
           echo "- **Version:** $VERSION" >> "$GITHUB_STEP_SUMMARY"
           echo "- **versionCode:** $VCODE" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Type:** Debug APK" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Build number:** ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
 
       # ── 5. Build ───────────────────────────────────────────────────────────
       - name: Build debug APK
@@ -75,10 +74,10 @@ jobs:
           find app/build/outputs/apk/debug/ -name "*.apk" -exec ls -lh {} \;
 
       # ── 6. Upload ──────────────────────────────────────────────────────────
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Name the APKs
+        run: .github/scripts/collect-apks.sh debug
+
+      - uses: ./.github/actions/upload-apks
         with:
-          name: folio-reader-debug-v${{ steps.app-version.outputs.version }}-vc${{ steps.app-version.outputs.versionCode }}-run${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          version: ${{ steps.app-version.outputs.version }}
+          suffix: -debug

@@ -1,6 +1,7 @@
 name: Build Release (APK + AAB)
 
-# Builds the signed release APK and AAB for Google Play.
+# Builds the signed release APKs and the AAB for Google Play, each as its own download.
+# It publishes nothing: "Publish Release" (publish-release.yml) does that, with the APKs built here.
 #
 # Required secrets:
 #   RELEASE_KEYSTORE_BASE64   base64-encoded .jks keystore file
@@ -65,27 +66,34 @@ jobs:
           echo "- **Version:** $VERSION" >> "$GITHUB_STEP_SUMMARY"
           echo "- **versionCode:** $VCODE" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Type:** Release APK + AAB" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Build number:** ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
 
       # ── 5. Build ───────────────────────────────────────────────────────────
-      - name: Build release APK and AAB
+      # Two Gradle runs on purpose: see buildingBundle in app/build.gradle.kts.
+      - name: Build release APKs and AAB
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=512m -Dorg.gradle.daemon=false"
+          VERSION: ${{ steps.app-version.outputs.version }}
         run: |
-          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --max-workers=2
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+          .github/scripts/collect-apks.sh release
+          ./gradlew :app:bundleRelease --no-daemon --max-workers=2
+          cp app/build/outputs/bundle/release/app-release.aab "dist/FolioReader-v$VERSION.aab"
 
           echo "── Release outputs ──"
-          find app/build/outputs/apk/release/ app/build/outputs/bundle/release/ \
-            \( -name "*.apk" -o -name "*.aab" \) -exec ls -lh {} \;
+          ls -lh dist
 
       # ── 6. Upload ──────────────────────────────────────────────────────────
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+      - name: Upload the APKs
+        uses: ./.github/actions/upload-apks
         with:
-          name: folio-reader-release-v${{ steps.app-version.outputs.version }}-vc${{ steps.app-version.outputs.versionCode }}-run${{ github.run_number }}
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/app-release.aab
+          version: ${{ steps.app-version.outputs.version }}
+          retention-days: 30
+
+      - name: Upload the AAB
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/FolioReader-v${{ steps.app-version.outputs.version }}.aab
+          archive: false
           if-no-files-found: error
           retention-days: 30
 

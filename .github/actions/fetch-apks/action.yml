@@ -1,0 +1,48 @@
+name: Fetch the release APKs
+description: Downloads into dist/ the release APKs that upload-apks stored in a workflow run.
+
+inputs:
+  version:
+    description: The app's versionName
+    required: true
+  run-id:
+    description: The workflow run that built them
+    required: true
+
+# A file stored with "archive: false" is asked for by its file name.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: FolioReader-v${{ inputs.version }}-arm64-v8a.apk
+        path: dist
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@v8
+      with:
+        name: FolioReader-v${{ inputs.version }}-armeabi-v7a.apk
+        path: dist
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@v8
+      with:
+        name: FolioReader-v${{ inputs.version }}-x86_64.apk
+        path: dist
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - uses: actions/download-artifact@v8
+      with:
+        name: FolioReader-v${{ inputs.version }}-universal.apk
+        path: dist
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: All four arrived whole
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        ls -l dist
+        for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+          unzip -tq "dist/FolioReader-v$VERSION-$abi.apk"
+        done

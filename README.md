@@ -52,10 +52,19 @@ Release builds read `KEYSTORE_PATH` (default `my-upload-key.jks`),
 `STORE_PASSWORD`, `KEY_ALIAS` (default `folioreader`) and `KEY_PASSWORD`. Do not
 commit a keystore or passwords.
 
-On GitHub, `build-debug.yml` builds a debug APK on pushes to `main`, and
-`build-release.yml` (run by hand) builds the signed APK and AAB. The release one
-needs the repository secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`,
-`RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Keep a backup of the keystore.
+On GitHub, `build-debug.yml` builds debug APKs on pushes to `main`. A release takes
+two workflows, both run by hand from the Actions tab:
+
+1. **Build Release (APK + AAB)** (`build-release.yml`) builds the signed APKs and the
+   AAB and keeps each as its own download. It publishes nothing.
+2. **Publish Release** (`publish-release.yml`) takes the APKs from the newest successful
+   build on the branch and publishes them as a GitHub Release tagged `v<versionName>`,
+   with `release-notes/v<versionName>.md` as its text.
+
+For the next version, raise `versionName` and `versionCode` in `app/build.gradle.kts` and
+write its notes. The build needs the repository secrets `RELEASE_KEYSTORE_BASE64`,
+`RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. Keep a backup
+of the keystore.
 
 ## Layout
 

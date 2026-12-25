@@ -68,6 +68,12 @@ tasks.configureEach {
   }
 }
 
+val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
+// Gradle cannot build an app bundle (AAB) while APK splits are on, so build the APKs and the bundle in
+// separate runs: asking for a bundle turns the splits off.
+val buildingBundle = gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
+
 android {
   namespace = "com.tbtechs.folioreader"
   compileSdk = 36
@@ -77,10 +83,13 @@ android {
     applicationId = "com.tbtechs.folioreader"
     minSdk = 29
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 1
+    versionName = "0.0.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // With splits on they pick the CPU types; without them this has to.
+    if (buildingBundle) ndk { abiFilters += abis }
 
     externalNativeBuild {
       cmake {
@@ -100,9 +109,9 @@ android {
   // One small APK per CPU type, plus a universal one.
   splits {
     abi {
-      isEnable = true
+      isEnable = !buildingBundle
       reset()
-      include("arm64-v8a", "armeabi-v7a", "x86_64")
+      include(*abis.toTypedArray())
       isUniversalApk = true
     }
   }

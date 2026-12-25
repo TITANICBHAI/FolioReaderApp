@@ -1,0 +1,42 @@
+name: Upload APKs one by one
+description: Each APK in dist/ becomes its own download, not packed into a zip.
+
+inputs:
+  version:
+    description: The app's versionName
+    required: true
+  suffix:
+    description: '"-debug" for debug APKs, empty for release ones'
+    default: ''
+  retention-days:
+    description: How long GitHub keeps the files
+    default: '14'
+
+# With "archive: false" the file is stored as it is and its name is the artifact's name, one file per step.
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/FolioReader-v${{ inputs.version }}-arm64-v8a${{ inputs.suffix }}.apk
+        archive: false
+        if-no-files-found: error
+        retention-days: ${{ inputs.retention-days }}
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/FolioReader-v${{ inputs.version }}-armeabi-v7a${{ inputs.suffix }}.apk
+        archive: false
+        if-no-files-found: error
+        retention-days: ${{ inputs.retention-days }}
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/FolioReader-v${{ inputs.version }}-x86_64${{ inputs.suffix }}.apk
+        archive: false
+        if-no-files-found: error
+        retention-days: ${{ inputs.retention-days }}
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/FolioReader-v${{ inputs.version }}-universal${{ inputs.suffix }}.apk
+        archive: false
+        if-no-files-found: error
+        retention-days: ${{ inputs.retention-days }}
