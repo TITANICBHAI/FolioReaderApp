@@ -116,7 +116,7 @@ object DocumentOpener {
                 main != null && main.startsWith("xl/") -> OpenResult.Failure("Spreadsheets can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
                 pkg.has("mimetype") && String(pkg.bytes("mimetype", 512) ?: ByteArray(0), Charsets.US_ASCII).startsWith("application/epub") ->
                     OpenResult.Failure("E-books can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
-                pkg.has("mimetype") -> OpenResult.Failure("OpenDocument files can't be opened yet. Save the file as PowerPoint or PDF first.")
+                pkg.has("mimetype") -> OpenResult.Failure("OpenDocument files can't be opened yet. Save the file as Word, PowerPoint or PDF first.")
                 else -> OpenResult.Failure("This type of file isn't supported.")
             }
         } finally {
@@ -134,7 +134,7 @@ object DocumentOpener {
         return when {
             "PowerPoint Document" in names || "PP40" in names -> OpenResult.Success(SlidesDocument.openOld(context, file))
             "EncryptedPackage" in names -> OpenResult.Failure("This file is password protected, which Folio can't open yet.")
-            "WordDocument" in names -> OpenResult.Failure("Word documents can't be opened yet.")
+            "WordDocument" in names -> OpenResult.Failure("Old Word files (.doc) can't be opened yet. Save the file as .docx or PDF first.")
             "Workbook" in names || "Book" in names ->
                 OpenResult.Failure("Spreadsheets can't be opened. Folio reads documents, slides, PDFs, pictures and text.")
             else -> OpenResult.Failure("This type of file isn't supported.")

@@ -27,8 +27,8 @@ make are marked **(my call)** so they are easy to change.
 | --- | --- |
 | PDF reading engine, search, contents, thumbnails, text selection, read aloud, printing | built, CI green |
 | Images and plain text | built, CI green |
-| PowerPoint (.pptx/.ppsx/.potx) | in progress |
-| Old PowerPoint (.ppt) | planned |
+| PowerPoint (.pptx/.ppsx/.potx) | built |
+| Old PowerPoint (.ppt) | built |
 | Word (.docx) | built |
 | **Screen orientation: Auto, Portrait or Landscape, whatever the phone's auto-rotate setting** | planned (below) |
 
