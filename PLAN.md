@@ -30,7 +30,7 @@ make are marked **(my call)** so they are easy to change.
 | PowerPoint (.pptx/.ppsx/.potx) | built |
 | Old PowerPoint (.ppt) | built |
 | Word (.docx) | built |
-| **Screen orientation: Auto, Portrait or Landscape, whatever the phone's auto-rotate setting** | planned (below) |
+| **Screen orientation: Auto, Portrait or Landscape, whatever the phone's auto-rotate setting** | built, tested on emulator |
 
 **Orientation.** The reader menu gets "Screen orientation": Auto (follows the phone), Portrait, Landscape.
 Portrait and Landscape stay put even when auto-rotate is off, and still flip to the opposite side when
