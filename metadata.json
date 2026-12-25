@@ -1,8 +1,6 @@
 {
   "name": "Folio Reader",
-  "description": "Offline-first PDF reader with vocabulary building, text extraction, OCR, and language tools.",
+  "description": "Offline reader for PDF, PowerPoint, Word, text and pictures, with PDF tools.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }
