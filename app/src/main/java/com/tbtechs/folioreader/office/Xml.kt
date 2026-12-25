@@ -246,14 +246,15 @@ private class XmlParser(private val s: String) {
     private fun decodeEntities(from: Int, to: Int, sb: StringBuilder) {
         var j = from
         while (j < to) {
-            val amp = s.indexOf('&', j)
-            if (amp < 0 || amp >= to) {
+            val amp = find('&', j, to)
+            if (amp < 0) {
                 sb.append(s, j, to)
                 return
             }
             sb.append(s, j, amp)
-            val semi = s.indexOf(';', amp)
-            if (semi < 0 || semi >= to || semi - amp > 10) {
+            // No entity this reader knows is longer than ten characters.
+            val semi = find(';', amp + 1, minOf(to, amp + 11))
+            if (semi < 0) {
                 sb.append('&')
                 j = amp + 1
                 continue
@@ -278,6 +279,15 @@ private class XmlParser(private val s: String) {
             }
             j = semi + 1
         }
+    }
+
+    /**
+     * Where [c] is between [from] and [until], or -1. String.indexOf has no end, and looking on past the
+     * piece being read made large files with few of these characters take minutes.
+     */
+    private fun find(c: Char, from: Int, until: Int): Int {
+        for (k in from until until) if (s[k] == c) return k
+        return -1
     }
 
     private fun appendCode(sb: StringBuilder, code: Int?, amp: Int, semi: Int) {

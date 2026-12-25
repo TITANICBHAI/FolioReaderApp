@@ -40,6 +40,13 @@ class XmlTest {
         assertEquals("a & b <c> \"d\" 'e' AB &unknown; &#xD800; tail &", root.text)
     }
 
+    // Reading once took time with the square of the size: this took well over ten seconds, not under one.
+    @Test(timeout = 10_000)
+    fun aLargeFileWithoutAmpersandsIsReadQuickly() {
+        val xml = "<a>" + "<b x=\"1\">t</b>".repeat(400_000) + "</a>"
+        assertEquals(400_000, Xml.parse(xml).children.size)
+    }
+
     @Test
     fun anEscapedEntityIsNotDecodedTwice() {
         assertEquals("&lt;", Xml.parse("<t>&amp;lt;</t>").text)
