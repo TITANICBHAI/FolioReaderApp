@@ -16,9 +16,14 @@ import com.tbtechs.folioreader.data.formatSize
 import com.tbtechs.folioreader.doc.DocumentOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,7 +34,15 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-enum class NewFormat(val label: String) { SAME("As before"), JPG("JPG"), PNG("PNG"), WEBP("WebP") }
+enum class NewFormat(val label: String) {
+    SAME("As before"), JPG("JPG"), PNG("PNG"), WEBP("WebP"), GIF("GIF"), BMP("BMP"), TIFF("TIFF"), ICO("Icon (ICO)");
+
+    /** Whether the quality setting changes anything. */
+    val hasQuality: Boolean get() = this == SAME || this == JPG || this == WEBP
+
+    /** Whether a file in this format can be grown to a smallest size. */
+    val canBeGrown: Boolean get() = this == SAME || this == JPG || this == PNG
+}
 
 enum class NewSize(val label: String) { SAME("Keep"), PERCENT("Percent"), PIXELS("Pixels") }
 
@@ -41,6 +54,8 @@ data class ResizeChoice(
     /** Pixels as typed; one may be left empty. */
     val width: String = "",
     val height: String = "",
+    /** With this on only one side is typed, and the other follows each picture's own shape. */
+    val keepShape: Boolean = true,
     /** File size limits in kilobytes as typed; empty means no limit. */
     val atMost: String = "",
     val atLeast: String = "",
@@ -57,10 +72,26 @@ data class ResizeChoice(
                 atMost.isNotEmpty() && most <= 0 -> "Type a largest size above 0."
                 most > 0 && least > most -> "The smallest size is above the largest."
                 least > MOST_KB -> "A file can be grown to at most $MOST_KB KB."
-                least > 0 && format == NewFormat.WEBP -> "WebP files can’t be grown. Choose JPG or PNG."
+                least > 0 && !format.canBeGrown -> "Only JPG and PNG files can be grown to a size."
                 else -> null
             }
         }
+
+    /** A new width as typed; with the shape kept, the height stops being one the person chose. */
+    fun withWidth(typed: String) = copy(width = typed, height = if (keepShape) "" else height)
+
+    fun withHeight(typed: String) = copy(height = typed, width = if (keepShape) "" else width)
+
+    fun withShapeKept(keep: Boolean) = copy(keepShape = keep, height = if (keep && width.isNotEmpty()) "" else height)
+
+    /** What the two boxes show for a [w] by [h] picture: the typed side, and the other worked out from it. */
+    fun boxes(w: Int, h: Int): Pair<String, String> {
+        val typedWidth = width.toIntOrNull() ?: 0
+        val typedHeight = height.toIntOrNull() ?: 0
+        if (!keepShape || w <= 0 || h <= 0 || (typedWidth <= 0) == (typedHeight <= 0)) return width to height
+        val (fullWidth, fullHeight) = PictureSizing.size(w, h, typedWidth, typedHeight)
+        return (if (typedWidth > 0) width else "$fullWidth") to (if (typedHeight > 0) height else "$fullHeight")
+    }
 
     companion object {
         const val MOST_PIXELS_SIDE = 12_000
@@ -68,6 +99,27 @@ data class ResizeChoice(
         val QUALITIES = 10..100
         val PERCENTS = 10..300
     }
+}
+
+/** What saving would give, worked out before anything is saved. */
+sealed interface Estimate {
+    data object None : Estimate
+
+    data object Working : Estimate
+
+    /**
+     * [bytes] for all pictures together. It is exact unless [approximate], which means only the first few
+     * were tried. [width] and [height] are given when there is one picture.
+     */
+    data class Size(
+        val bytes: Long,
+        val approximate: Boolean,
+        val width: Int,
+        val height: Int,
+        val notes: List<String>,
+    ) : Estimate
+
+    data class Impossible(val message: String) : Estimate
 }
 
 /** What was asked for can't be done with this picture; the message says why. */
@@ -87,6 +139,72 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     val choice: StateFlow<ResizeChoice> get() = choiceState
     val work: StateFlow<Work> get() = workState
 
+    private val dimensionState = MutableStateFlow<Map<Long, Pair<Int, Int>>>(emptyMap())
+    private val estimateState = MutableStateFlow<Estimate>(Estimate.None)
+
+    /** Each picture's width and height as it is shown, once it has been looked at. */
+    val dimensions: StateFlow<Map<Long, Pair<Int, Int>>> get() = dimensionState
+    val estimate: StateFlow<Estimate> get() = estimateState
+
+    /** One estimate at a time, so that settings changed quickly don't pile pictures up in memory. */
+    private val estimator = Dispatchers.Default.limitedParallelism(1)
+
+    init {
+        viewModelScope.launch {
+            val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
+            combine(itemState, choiceState, idle) { pictures, wanted, free -> Triple(pictures, wanted, free) }
+                .collectLatest { (pictures, wanted, free) ->
+                    if (pictures.isEmpty() || wanted.problem != null || !free) {
+                        estimateState.value = Estimate.None
+                        return@collectLatest
+                    }
+                    estimateState.value = Estimate.Working
+                    delay(SETTLE_MILLIS)
+                    estimateState.value = withContext(estimator) { tryOut(pictures, wanted) { ensureActive() } }
+                }
+        }
+    }
+
+    /** Converts the first few pictures without saving them, and works out the rest from those. */
+    private fun tryOut(pictures: List<Picture>, wanted: ResizeChoice, check: () -> Unit): Estimate {
+        var bytes = 0L
+        var read = 0L
+        var tried = 0
+        var first: Made? = null
+        var failure = ""
+        val notes = LinkedHashSet<String>()
+        for (picture in pictures.take(SAMPLE)) {
+            check()
+            try {
+                val made = make(picture, wanted)
+                bytes += made.data.size
+                read += picture.size.coerceAtLeast(0)
+                tried++
+                notes.addAll(made.notes)
+                if (first == null) first = made
+            } catch (e: NotPossible) {
+                failure = e.message.orEmpty()
+            } catch (e: IOException) {
+                failure = DocumentOpener.explain(e)
+            } catch (e: RuntimeException) {
+                failure = DocumentOpener.explain(e)
+            } catch (e: OutOfMemoryError) {
+                failure = DocumentOpener.explain(e)
+            }
+        }
+        val one = first ?: return Estimate.Impossible(failure.ifEmpty { "These pictures can’t be converted." })
+        if (pictures.size == 1) return Estimate.Size(bytes, false, one.width, one.height, notes.toList())
+        if (pictures.size == tried) return Estimate.Size(bytes, false, 0, 0, notes.toList())
+        // With a size limit every result is near the limit; otherwise large originals give large results.
+        val total = pictures.sumOf { it.size.coerceAtLeast(0) }
+        val whole = if (wanted.atMost.isEmpty() && read > 0 && total > 0) {
+            (bytes.toDouble() / read * total).toLong()
+        } else {
+            bytes / tried * pictures.size
+        }
+        return Estimate.Size(whole, true, 0, 0, notes.toList())
+    }
+
     fun add(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
@@ -97,6 +215,26 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             itemState.update { it + added }
+            for (picture in added) {
+                val size = withContext(Dispatchers.IO) { shownSize(picture.uri) } ?: continue
+                dimensionState.update { it + (picture.id to size) }
+            }
+        }
+    }
+
+    /** Width and height the way the picture is shown, which for a photo may be turned from how it is stored. */
+    private fun shownSize(uri: Uri): Pair<Int, Int>? {
+        var size: Pair<Int, Int>? = null
+        return try {
+            ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                size = info.size.width to info.size.height
+                decoder.setTargetSize(1, 1)
+            }
+            size
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) {
+            null
         }
     }
 
@@ -105,7 +243,10 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun change(update: (ResizeChoice) -> ResizeChoice) {
+        val before = choiceState.value
         choiceState.update(update)
+        // A number worked out for the old settings must not stay on screen.
+        if (choiceState.value != before && itemState.value.isNotEmpty()) estimateState.value = Estimate.Working
     }
 
     fun cancel() {
@@ -119,6 +260,7 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     fun reset() {
         if (workState.value is Work.Running) return
         itemState.value = emptyList()
+        dimensionState.value = emptyMap()
         choiceState.value = ResizeChoice()
         workState.value = Work.Idle
     }
@@ -144,12 +286,17 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private class Made(val data: ByteArray, val format: Format, val notes: List<String>)
+    private class Made(val data: ByteArray, val format: Format, val width: Int, val height: Int, val notes: List<String>)
 
-    private enum class Format(val extension: String, val type: String, val lossy: Boolean) {
-        JPG("jpg", "image/jpeg", true),
-        PNG("png", "image/png", false),
-        WEBP("webp", "image/webp", true),
+    private enum class Format(val type: String, val lossy: Boolean, val opaque: Boolean, val mostPixels: Long) {
+        JPG("image/jpeg", true, true, MOST_PIXELS),
+        PNG("image/png", false, false, MOST_PIXELS),
+        WEBP("image/webp", true, false, MOST_PIXELS),
+        // These are written by the app itself, which needs more memory for each pixel.
+        GIF("image/gif", false, false, MOST_OWN_PIXELS),
+        BMP("image/bmp", false, true, MOST_OWN_PIXELS),
+        TIFF("image/tiff", false, false, MOST_OWN_PIXELS),
+        ICO("image/x-icon", false, false, MOST_OWN_PIXELS),
     }
 
     private fun convertAll(
@@ -235,10 +382,12 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         var sourceType = ""
         var targetWidth = 0
         var targetHeight = 0
+        var moving = false
         val source = ImageDecoder.createSource(context.contentResolver, picture.uri)
         // The decoder turns the picture upright by itself and can bring it to a size while reading it.
         val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             sourceType = info.mimeType
+            moving = info.isAnimated
             val width = info.size.width
             val height = info.size.height
             val (w, h) = when (wanted.size) {
@@ -251,12 +400,18 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
             }
             targetWidth = w
             targetHeight = h
-            val tooBig = w.toLong() * h > MOST_PIXELS
-            if (tooBig) {
-                val scale = sqrt(MOST_PIXELS.toDouble() / (w.toLong() * h))
+            val format = formatFor(wanted, info.mimeType)
+            if (w.toLong() * h > format.mostPixels) {
+                val scale = sqrt(format.mostPixels.toDouble() / (w.toLong() * h))
                 targetWidth = (w * scale).toInt()
                 targetHeight = (h * scale).toInt()
                 notes.add("Very large pictures were made smaller to fit in memory.")
+            }
+            if (format == Format.ICO && max(targetWidth, targetHeight) > ICON_SIDE) {
+                val scale = ICON_SIDE.toDouble() / max(targetWidth, targetHeight)
+                targetWidth = (targetWidth * scale).roundToInt().coerceAtLeast(1)
+                targetHeight = (targetHeight * scale).roundToInt().coerceAtLeast(1)
+                notes.add("An icon can be at most $ICON_SIDE pixels on a side.")
             }
             // Read it just large enough to cover the new shape; any spare edge is cut off afterwards.
             val cover = max(targetWidth.toDouble() / width, targetHeight.toDouble() / height)
@@ -265,16 +420,8 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 (width * cover).roundToInt().coerceAtLeast(1), (height * cover).roundToInt().coerceAtLeast(1),
             )
         }
-        val format = when (wanted.format) {
-            NewFormat.JPG -> Format.JPG
-            NewFormat.PNG -> Format.PNG
-            NewFormat.WEBP -> Format.WEBP
-            NewFormat.SAME -> when (sourceType) {
-                "image/png" -> Format.PNG
-                "image/webp" -> Format.WEBP
-                else -> Format.JPG
-            }
-        }
+        val format = formatFor(wanted, sourceType)
+        if (moving) notes.add("Only the first frame of an animation is kept.")
         var bitmap = fitted(decoded, targetWidth, targetHeight, format)
         try {
             val most = (wanted.atMost.toIntOrNull() ?: 0) * 1024
@@ -309,7 +456,7 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 data = encode(bitmap, format, wanted.quality)
                 notes.add("Pictures were given fewer pixels to get under ${wanted.atMost} KB.")
             }
-            if (least > 0 && data.size < least) {
+            if (least > 0 && data.size < least && (format == Format.JPG || format == Format.PNG)) {
                 if (format.lossy) {
                     val finer = encode(bitmap, format, 100)
                     if (finer.size > data.size && (most == 0 || finer.size <= most)) data = finer
@@ -317,12 +464,30 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 data = when (format) {
                     Format.JPG -> PictureSizing.padJpeg(data, least)
                     Format.PNG -> PictureSizing.padPng(data, least)
-                    Format.WEBP -> data.also { notes.add("WebP files can’t be grown to a size.") }
+                    else -> data
                 }
             }
-            return Made(data, format, notes)
+            return Made(data, format, bitmap.width, bitmap.height, notes)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private fun formatFor(wanted: ResizeChoice, sourceType: String): Format = when (wanted.format) {
+        NewFormat.JPG -> Format.JPG
+        NewFormat.PNG -> Format.PNG
+        NewFormat.WEBP -> Format.WEBP
+        NewFormat.GIF -> Format.GIF
+        NewFormat.BMP -> Format.BMP
+        NewFormat.TIFF -> Format.TIFF
+        NewFormat.ICO -> Format.ICO
+        NewFormat.SAME -> when (sourceType) {
+            "image/png" -> Format.PNG
+            "image/webp" -> Format.WEBP
+            "image/gif" -> Format.GIF
+            "image/bmp", "image/x-ms-bmp" -> Format.BMP
+            "image/x-icon", "image/vnd.microsoft.icon" -> Format.ICO
+            else -> Format.JPG
         }
     }
 
@@ -330,12 +495,12 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     private fun fitted(decoded: Bitmap, width: Int, height: Int, format: Format): Bitmap {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
-        val whiten = format == Format.JPG && decoded.hasAlpha()
+        val whiten = format.opaque && decoded.hasAlpha()
         if (decoded.width == w && decoded.height == h && !whiten) return decoded
         val part = PictureSizing.middle(decoded.width, decoded.height, w, h)
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
-        if (format == Format.JPG) {
+        if (format.opaque) {
             canvas.drawColor(Color.WHITE)
             result.setHasAlpha(false)
         }
@@ -351,6 +516,10 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
 
     private fun encode(bitmap: Bitmap, format: Format, quality: Int): ByteArray {
         val kind = when (format) {
+            Format.GIF -> return PictureFormats.gif(pixelsOf(bitmap), bitmap.width, bitmap.height)
+            Format.BMP -> return PictureFormats.bmp(pixelsOf(bitmap), bitmap.width, bitmap.height)
+            Format.TIFF -> return PictureFormats.tiff(pixelsOf(bitmap), bitmap.width, bitmap.height)
+            Format.ICO -> return PictureFormats.ico(encode(bitmap, Format.PNG, quality), bitmap.width, bitmap.height)
             Format.JPG -> Bitmap.CompressFormat.JPEG
             Format.PNG -> Bitmap.CompressFormat.PNG
             Format.WEBP -> if (Build.VERSION.SDK_INT >= 30) {
@@ -365,8 +534,18 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         return out.toByteArray()
     }
 
+    private fun pixelsOf(bitmap: Bitmap): IntArray {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels
+    }
+
     private companion object {
         const val MOST_PIXELS = 24_000_000L
+        const val MOST_OWN_PIXELS = 12_000_000L
+        const val ICON_SIDE = 256
+        const val SAMPLE = 3
+        const val SETTLE_MILLIS = 400L
         const val LOWEST_QUALITY = 20
     }
 }

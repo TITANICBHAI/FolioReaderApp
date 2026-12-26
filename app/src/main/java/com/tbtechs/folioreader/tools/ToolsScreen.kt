@@ -102,7 +102,7 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             ) { onOpen(Tool.PDF_TO_TEXT) }
             ToolCard(
                 R.drawable.ic_image, "Convert and resize pictures",
-                "JPG, PNG and WebP, smaller or larger, to the size a form asks for.",
+                "Any common format, smaller or larger, to the size a form asks for.",
             ) { onOpen(Tool.RESIZE) }
             Text(
                 "Your files stay on this phone. Results are saved in your Downloads folder, inside “${PendingPdf.FOLDER}”.",

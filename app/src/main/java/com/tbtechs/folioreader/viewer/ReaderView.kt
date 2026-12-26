@@ -465,7 +465,12 @@ class ReaderView(
                     ),
                 )
                 paperPaint.color = Color.rgb(244, 236, 216)
-                background0 = Color.rgb(207, 197, 174)
+                // In the dark theme a light surround would glare around the pages.
+                background0 = if (Color.luminance(surroundColor) < 0.2f) {
+                    Color.rgb(38, 34, 27)
+                } else {
+                    Color.rgb(207, 197, 174)
+                }
             }
         }
         invalidate()
