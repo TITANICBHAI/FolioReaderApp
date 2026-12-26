@@ -15,7 +15,9 @@ import com.tbtechs.folioreader.engine.ImagePdf
 import com.tbtechs.folioreader.tools.Margin
 import com.tbtechs.folioreader.tools.MergeModel
 import com.tbtechs.folioreader.tools.OrganizeModel
+import com.tbtechs.folioreader.tools.PagePicturesModel
 import com.tbtechs.folioreader.tools.PageSize
+import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.PicturesModel
 import com.tbtechs.folioreader.tools.Quality
 import com.tbtechs.folioreader.tools.Stage
@@ -336,6 +338,21 @@ class ToolsTest {
     fun bigPhotosKeepTheirOrientationWhenScaledDown() {
         // Larger than the Small setting allows, so the picture is decoded and written again.
         checkOrientations(3000, 2000, Quality.SMALL)
+    }
+
+    @Test
+    fun aPhotoComesOutOfAPdfByteForByte() = runBlocking {
+        val file = File(folder, "photo.jpg")
+        jpegOf(quadrants(400, 300), file)
+        val pdf = convertOne(file, Quality.HIGH)
+        val model = PagePicturesModel(application)
+        model.open(pdf)
+        model.source.await { it is Picked.Ready }
+        model.change { it.copy(inside = true) }
+        model.save("Folio taken picture")
+        val out = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        val data = context.contentResolver.openInputStream(out)!!.use { it.readBytes() }
+        assertTrue("${data.size} bytes, the photo had ${file.length()}", data.contentEquals(file.readBytes()))
     }
 
     @Test

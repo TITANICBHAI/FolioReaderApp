@@ -49,7 +49,8 @@ private val PICTURES = OneFileText(
     title = "PDF to pictures",
     icon = R.drawable.ic_image,
     heading = "Save pages as pictures",
-    body = "Turn every page, or the pages you name, into JPG or PNG pictures.",
+    body = "Turn every page, or the pages you name, into JPG or PNG pictures, or take out the pictures placed " +
+        "inside them.",
     action = "Save pictures",
     running = "Saving pictures",
     suffix = "",
@@ -66,6 +67,14 @@ fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
         canRun = { PageRanges.parse(choice.pages, it.pages) != null },
         estimate = estimate,
     ) { file ->
+        Choices(listOf(false to "Whole pages", true to "Pictures inside them"), choice.inside) { inside ->
+            model.change { it.copy(inside = inside) }
+        }
+        if (choice.inside) {
+            Hint("Each picture comes out as the PDF stores it: photos as JPG, the rest as PNG.")
+            PagesField(choice.pages, file.pages) { typed -> model.change { it.copy(pages = typed) } }
+            return@OneFileScreen
+        }
         Text("Format", style = MaterialTheme.typography.titleSmall)
         Choices(PictureFormat.entries.map { it to it.label }, choice.format) { format ->
             model.change { it.copy(format = format) }

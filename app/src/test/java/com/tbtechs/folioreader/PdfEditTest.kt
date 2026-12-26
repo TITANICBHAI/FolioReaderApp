@@ -1,10 +1,22 @@
 package com.tbtechs.folioreader
 
 import com.tbtechs.folioreader.pdfkit.NumberFormat
+import com.tbtechs.folioreader.pdfkit.PdfArray
+import com.tbtechs.folioreader.pdfkit.PdfData
+import com.tbtechs.folioreader.pdfkit.PdfDictionary
+import com.tbtechs.folioreader.pdfkit.StampKind
+import com.tbtechs.folioreader.pdfkit.folioStamps
+import com.tbtechs.folioreader.pdfkit.removeStamps
 import com.tbtechs.folioreader.pdfkit.NumberPlace
 import com.tbtechs.folioreader.pdfkit.NumberStyle
 import com.tbtechs.folioreader.pdfkit.PdfEncryption
 import com.tbtechs.folioreader.pdfkit.PdfLimits
+import com.tbtechs.folioreader.pdfkit.PdfName
+import com.tbtechs.folioreader.pdfkit.PdfNumber
+import com.tbtechs.folioreader.pdfkit.PdfString
+import com.tbtechs.folioreader.pdfkit.TakenPicture
+import com.tbtechs.folioreader.pdfkit.picture
+import com.tbtechs.folioreader.pdfkit.picturesOn
 import com.tbtechs.folioreader.pdfkit.PdfReader
 import com.tbtechs.folioreader.pdfkit.PdfStream
 import com.tbtechs.folioreader.pdfkit.PdfWriter
@@ -152,11 +164,119 @@ class PdfEditTest {
     fun aPictureIsStampedWithItsSeeThroughParts() {
         val reader = PdfReader.read(sample())
         val picture = reader.addPicture(2, 1, byteArrayOf(-1, 0, 0, 0, 0, -1), byteArrayOf(-1, 100))
-        reader.stampPicture(intArrayOf(0), picture) { Placement(306.0, 396.0, 200.0, 100.0) }
+        reader.stampPicture(intArrayOf(0), picture, StampKind.SIGNATURE) { Placement(306.0, 396.0, 200.0, 100.0) }
         val again = PdfReader.read(written(reader))
         assertTrue("200 0 0 100 206 346 cm\n/Folio1 Do" in drawing(again, 0))
         assertTrue("Do" !in drawing(again, 1))
         keep("stamped.pdf", written(reader))
+    }
+
+    @Test
+    fun whatFolioAddedComesOffAgain() {
+        val reader = PdfReader.read(sample())
+        val picture = reader.addPicture(2, 1, byteArrayOf(-1, 0, 0, 0, 0, -1), byteArrayOf(-1, 100))
+        reader.numberPages(intArrayOf(0, 1), NumberStyle(format = NumberFormat.PAGE_OF_TOTAL))
+        reader.stampPicture(intArrayOf(0), picture, StampKind.WATERMARK) { Placement(306.0, 396.0, 200.0, 100.0, 45.0) }
+        reader.stampPicture(intArrayOf(1), picture, StampKind.SIGNATURE) { Placement(100.0, 100.0, 80.0, 40.0) }
+
+        val marked = PdfReader.read(written(reader))
+        assertEquals(
+            mapOf(StampKind.NUMBERS to 2, StampKind.WATERMARK to 1, StampKind.SIGNATURE to 1),
+            marked.folioStamps(),
+        )
+        assertEquals(2, marked.removeStamps(setOf(StampKind.NUMBERS, StampKind.WATERMARK)))
+        val half = PdfReader.read(written(marked))
+        assertEquals(mapOf(StampKind.SIGNATURE to 1), half.folioStamps())
+        assertTrue("Page" !in drawing(half, 0) + drawing(half, 1))
+        assertTrue("Do" !in drawing(half, 0))
+        assertTrue("Do" in drawing(half, 1))
+
+        assertEquals(1, half.removeStamps(setOf(StampKind.SIGNATURE)))
+        val clean = PdfReader.read(written(half))
+        assertEquals(emptyMap<StampKind, Int>(), clean.folioStamps())
+        for (page in clean.pages().indices) {
+            assertTrue("the page's own drawing is gone", "(Hello) Tj" in drawing(clean, page))
+            assertEquals(setOf("F1"), clean.dictionaryOf(clean.pages()[page].resources["Font"])!!.entries.keys)
+        }
+        // With nothing using it, the picture itself is no longer in the file.
+        assertTrue(clean.reachable().none { (clean.fetch(it) as? PdfStream)?.dictionary?.get("Width") != null })
+        keep("cleaned.pdf", written(clean))
+    }
+
+    @Test
+    fun whatTheFirstVersionAddedIsFoundToo() {
+        val reader = PdfReader.read(sample())
+        val page = reader.pages()[0]
+        fun stream(text: String) = reader.add(PdfStream(PdfDictionary(), PdfData.Memory(latin(text))))
+        // That version closed its fence in the same part as what it drew.
+        val old = "\nQ\nq\n1 0 0 1 0 0 cm\n200 0 0 100 206 346 cm\n/Folio1 Do\nQ\n"
+        page.dictionary["Contents"] =
+            PdfArray(mutableListOf(stream("q\n"), page.dictionary["Contents"]!!, stream(old)))
+        assertEquals(mapOf(StampKind.PICTURE to 1), reader.folioStamps())
+        assertEquals(1, reader.removeStamps(setOf(StampKind.PICTURE)))
+        val left = drawing(PdfReader.read(written(reader)), 0)
+        assertTrue("Do" !in left)
+        assertTrue("the fence is left open: $left", left.startsWith("q\n") && left.endsWith("\nQ\n"))
+    }
+
+    @Test
+    fun picturesComeOutAsTheyAreStored() {
+        val reader = PdfReader.read(sample())
+        val stamped = reader.addPicture(2, 1, byteArrayOf(-1, 0, 0, 0, 0, -1), byteArrayOf(-1, 100))
+        reader.stampPicture(intArrayOf(0, 1), stamped, StampKind.SIGNATURE) { Placement(306.0, 396.0, 200.0, 100.0) }
+        val again = PdfReader.read(written(reader))
+        val numbers = again.picturesOn(again.pages()[0])
+        assertEquals(1, numbers.size)
+        assertEquals(numbers, again.picturesOn(again.pages()[1]))
+        val dots = again.picture(numbers[0]) as TakenPicture.Dots
+        assertTrue(dots.seeThrough)
+        assertArrayEquals(intArrayOf(0xFFFF0000.toInt(), 0x640000FF), dots.argb)
+    }
+
+    @Test
+    fun picturesOfOtherKindsComeOutToo() {
+        val reader = PdfReader.read(sample())
+        fun picture(width: Int, data: ByteArray, more: PdfDictionary.() -> Unit): TakenPicture? {
+            val dictionary = PdfDictionary()
+            dictionary["Width"] = PdfNumber(width.toLong())
+            dictionary["Height"] = PdfNumber(1L)
+            dictionary.more()
+            return reader.picture(reader.add(PdfStream(dictionary, PdfData.Memory(data))).number)
+        }
+        val red = 0xFFFF0000.toInt()
+        val green = 0xFF00FF00.toInt()
+
+        // Three dots of half a byte each, picking from a list of two colours.
+        val listed = picture(3, byteArrayOf(0x10, 0x10)) {
+            this["BitsPerComponent"] = PdfNumber(4L)
+            this["ColorSpace"] = PdfArray(
+                mutableListOf(
+                    PdfName("Indexed"), PdfName("DeviceRGB"), PdfNumber(1L),
+                    PdfString(byteArrayOf(-1, 0, 0, 0, -1, 0)),
+                ),
+            )
+        } as TakenPicture.Dots
+        assertArrayEquals(intArrayOf(green, red, green), listed.argb)
+
+        // One bit a dot, and a second byte for the ninth.
+        val bits = byteArrayOf(0xAA.toByte(), 0x80.toByte())
+        val plain = picture(9, bits) {
+            this["BitsPerComponent"] = PdfNumber(1L)
+            this["ColorSpace"] = PdfName("DeviceGray")
+        } as TakenPicture.Dots
+        assertEquals(listOf(-1, -16777216, -1), plain.argb.take(3))
+        assertEquals(-1, plain.argb[8])
+
+        val inked = picture(1, byteArrayOf(0, -1, -1, 0)) {
+            this["BitsPerComponent"] = PdfNumber(8L)
+            this["ColorSpace"] = PdfName("DeviceCMYK")
+        } as TakenPicture.Dots
+        assertArrayEquals(intArrayOf(red), inked.argb)
+
+        val photo = latin("not really a photo")
+        val kept = picture(1, photo) { this["Filter"] = PdfName("DCTDecode") } as TakenPicture.Jpeg
+        assertArrayEquals(photo, kept.data)
+        assertNull(picture(1, photo) { this["Filter"] = PdfName("CCITTFaxDecode") })
     }
 
     @Test

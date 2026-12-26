@@ -10,7 +10,7 @@ import kotlin.math.max
  */
 internal class PdfImageSizes(private val reader: PdfReader) {
     /** Object number of a picture to the largest width and height, in points, that it is drawn at. */
-    val drawn = HashMap<Int, FloatArray>()
+    val drawn = LinkedHashMap<Int, FloatArray>()
 
     private var formsFollowed = 0
 

@@ -73,6 +73,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 R.drawable.ic_watermark, "Watermark",
                 "Put see-through words across your pages.",
             ) { onOpen(Tool.WATERMARK) }
+            ToolCard(
+                R.drawable.ic_delete, "Take off additions",
+                "Remove page numbers, watermarks or signatures that Folio added.",
+            ) { onOpen(Tool.REMOVE_STAMPS) }
             Heading("Sign and protect")
             ToolCard(
                 R.drawable.ic_sign, "Sign PDF",
@@ -201,6 +205,7 @@ fun ToolHost(
         Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
         Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
         Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
+        Tool.REMOVE_STAMPS -> RemoveStampsScreen(models[RemoveStampsModel::class.java], onBack)
         Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
         Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
         Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)

@@ -249,3 +249,34 @@ fun WatermarkScreen(model: WatermarkModel, onBack: () -> Unit) {
         PagesField(choice.pages, file.pages) { typed -> model.change { it.copy(pages = typed) } }
     }
 }
+
+// ------------------------------------------------------------------ taking additions off
+
+private val REMOVE_STAMPS = OneFileText(
+    title = "Take off additions",
+    icon = R.drawable.ic_delete,
+    heading = "Take off what Folio added",
+    body = "Get a copy without the page numbers, watermark or signature that Folio put on a PDF. " +
+        "Anything else on the pages stays.",
+    action = "Take off",
+    running = "Cleaning the pages",
+)
+
+@Composable
+fun RemoveStampsScreen(model: RemoveStampsModel, onBack: () -> Unit) {
+    val choice by model.choice.collectAsStateWithLifecycle()
+    OneFileScreen(
+        model, REMOVE_STAMPS, onBack,
+        onRun = model::remove,
+        defaultName = { "${it.stem} (clean)" },
+        canRun = { choice.removing.isNotEmpty() },
+    ) {
+        Label("Found on this PDF")
+        for ((kind, pages) in choice.found) {
+            SwitchRow("${kind.label} (${countOf(pages, "page")})", kind !in choice.leave) { on ->
+                model.change { it.copy(leave = if (on) it.leave - kind else it.leave + kind) }
+            }
+        }
+        Hint("Switch off anything you want to keep.")
+    }
+}

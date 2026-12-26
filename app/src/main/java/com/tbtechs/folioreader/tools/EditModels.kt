@@ -15,8 +15,11 @@ import com.tbtechs.folioreader.pdfkit.NumberStyle
 import com.tbtechs.folioreader.pdfkit.PdfEncryption
 import com.tbtechs.folioreader.pdfkit.PdfLimits
 import com.tbtechs.folioreader.pdfkit.Placement
+import com.tbtechs.folioreader.pdfkit.StampKind
 import com.tbtechs.folioreader.pdfkit.addPicture
+import com.tbtechs.folioreader.pdfkit.folioStamps
 import com.tbtechs.folioreader.pdfkit.numberPages
+import com.tbtechs.folioreader.pdfkit.removeStamps
 import com.tbtechs.folioreader.pdfkit.shownHeight
 import com.tbtechs.folioreader.pdfkit.shownWidth
 import com.tbtechs.folioreader.pdfkit.stampPicture
@@ -119,7 +122,7 @@ class WatermarkModel(application: Application) : PdfEditModel<MarkChoice>(applic
                 val result = File(folder, "result.pdf")
                 PdfEdit.edit(file, folder, result) {
                     val picture = addPicture(mark.width, mark.height, mark.rgb, mark.alpha)
-                    stampPicture(pages, picture) { page ->
+                    stampPicture(pages, picture, StampKind.WATERMARK) { page ->
                         val across = page.shownWidth
                         val up = page.shownHeight
                         val slant = if (wanted.slanted) atan2(up, across) else 0.0
@@ -182,6 +185,58 @@ class WatermarkModel(application: Application) : PdfEditModel<MarkChoice>(applic
         const val TEXT_PIXELS = 160f
         const val MAX_PIXELS_WIDE = 2400f
         const val PADDING = 8
+    }
+}
+
+// ------------------------------------------------------------------ taking additions off
+
+val StampKind.label: String
+    get() = when (this) {
+        StampKind.NUMBERS -> "Page numbers"
+        StampKind.WATERMARK -> "Watermark"
+        StampKind.SIGNATURE -> "Signature"
+        StampKind.PICTURE -> "Watermark or signature from an earlier Folio"
+    }
+
+data class RemoveChoice(
+    /** What was found in the file, with the number of pages that carry it. */
+    val found: Map<StampKind, Int> = emptyMap(),
+    /** The kinds to leave on. */
+    val leave: Set<StampKind> = emptySet(),
+) {
+    val removing: Set<StampKind> get() = found.keys - leave
+}
+
+class RemoveStampsModel(application: Application) : PdfEditModel<RemoveChoice>(application, RemoveChoice()) {
+    override fun inspect(uri: Uri, password: String?): Picked {
+        val picked = super.inspect(uri, password)
+        if (picked !is Picked.Ready) return picked
+        val found = withWorkFolder("look") { folder ->
+            DocumentOpener.openPdf(context, uri, picked.name, password).use { file ->
+                PdfEdit.read(file, folder) { folioStamps() }
+            }
+        }
+        if (found.isEmpty()) {
+            return Picked.Refused(
+                "Folio found nothing on this PDF that it can take off. It removes only the page numbers, " +
+                    "watermarks and signatures that it added itself.",
+            )
+        }
+        change { RemoveChoice(found) }
+        return picked
+    }
+
+    fun remove(name: String) {
+        val wanted = choice.value.removing
+        start { chosen, progress ->
+            if (wanted.isEmpty()) return@start Work.Failed("Choose what to take off.")
+            withSource(chosen) { file, folder ->
+                val result = File(folder, "result.pdf")
+                PdfEdit.edit(file, folder, result) { removeStamps(wanted) }
+                progress.stopIfCancelled()
+                Work.Done(publish(result, name), if (chosen.encrypted) PASSWORD_GONE else null)
+            }
+        }
     }
 }
 

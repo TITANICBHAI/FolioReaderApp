@@ -10,10 +10,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
+import com.tbtechs.folioreader.pdfkit.StampKind
 import com.tbtechs.folioreader.tools.OneFileModel
 import com.tbtechs.folioreader.tools.PageNumbersModel
 import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.ProtectModel
+import com.tbtechs.folioreader.tools.RemoveStampsModel
 import com.tbtechs.folioreader.tools.SavedPdf
 import com.tbtechs.folioreader.tools.SplitModel
 import com.tbtechs.folioreader.tools.UnlockModel
@@ -135,6 +137,36 @@ class EditTest {
             assertFalse("page 1 looks as before", drawn(pdf, 0).sameAs(plain.first))
             assertTrue("page 2 changed", drawn(pdf, 1).sameAs(plain.second))
         }
+    }
+
+    @Test
+    fun whatFolioAddedIsTakenOffAgain() {
+        val source = Uri.fromFile(asset("basic.pdf"))
+        val before = DocumentOpener.openPdf(context, source, "basic.pdf").use { words(it, 0) to drawn(it, 0) }
+
+        val numbers = PageNumbersModel(application)
+        assertTrue(picked(numbers, source) is Picked.Ready)
+        numbers.change { it.copy(style = it.style.copy(start = 41)) }
+        numbers.add("edit-add-numbers")
+        val numbered = done(finished(numbers))
+        val marks = WatermarkModel(application)
+        assertTrue(picked(marks, numbered.uri) is Picked.Ready)
+        marks.change { it.copy(text = "DRAFT", strength = 100) }
+        marks.add("edit-add-mark")
+        val marked = done(finished(marks))
+
+        val remove = RemoveStampsModel(application)
+        assertTrue(picked(remove, marked.uri) is Picked.Ready)
+        assertEquals(mapOf(StampKind.NUMBERS to 3, StampKind.WATERMARK to 3), remove.choice.value.found)
+        remove.remove("edit-cleaned")
+        withSaved(done(finished(remove))) { pdf ->
+            assertEquals(3, pdf.pageCount)
+            assertEquals(before.first, words(pdf, 0))
+            assertTrue("the page does not look as it did", drawn(pdf, 0).sameAs(before.second))
+        }
+
+        val none = RemoveStampsModel(application)
+        assertTrue(picked(none, source) is Picked.Refused)
     }
 
     @Test

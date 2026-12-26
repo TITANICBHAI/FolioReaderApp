@@ -2,6 +2,7 @@ package com.tbtechs.folioreader.tools
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
@@ -11,10 +12,21 @@ import com.tbtechs.folioreader.doc.Document
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.doc.OpenResult
 import com.tbtechs.folioreader.doc.TextDocument
+import com.tbtechs.folioreader.engine.PdfEdit
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
 import com.tbtechs.folioreader.engine.PdfTools
+import com.tbtechs.folioreader.pdfkit.PdfReader
+import com.tbtechs.folioreader.pdfkit.TakenMask
+import com.tbtechs.folioreader.pdfkit.TakenPicture
+import com.tbtechs.folioreader.pdfkit.pages
+import com.tbtechs.folioreader.pdfkit.picture
+import com.tbtechs.folioreader.pdfkit.picturesOn
 import com.tbtechs.folioreader.reader.drawPdf
+import java.io.File
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,10 +37,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 internal const val NO_COPYING = "Its owner doesn’t allow copying from this PDF."
 
@@ -78,6 +86,8 @@ data class PictureChoice(
     val quality: Int = 85,
     /** As typed; see [PageRanges]. */
     val pages: String = "",
+    /** Save the pictures placed on the pages rather than the pages themselves. */
+    val inside: Boolean = false,
 ) {
     companion object {
         val RESOLUTIONS = listOf(72, 150, 300)
@@ -97,6 +107,7 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
     /** Draws and packs a few of the chosen pages to say how large all the pictures will be. */
     val estimate: StateFlow<Estimate> = estimating(choiceState) { chosen, wanted, check ->
         val pages = PageRanges.parse(wanted.pages, chosen.pages) ?: return@estimating Estimate.None
+        if (wanted.inside) return@estimating insideEstimate(chosen, pages, check)
         val tried = PictureSizing.sample(pages.size, 3)
         var bytes = 0L
         DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
@@ -117,6 +128,80 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
         Estimate.Size(all, pages.size > tried.size, 0, 0, notes)
     }
 
+    private fun insideEstimate(chosen: Picked.Ready, pages: IntArray, check: () -> Unit): Estimate =
+        withWorkFolder("pictures-look") { folder ->
+            DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
+                PdfEdit.read(file, folder) {
+                    val numbers = picturesOnPages(pages, check)
+                    var bytes = 0L
+                    var tried = 0
+                    for (at in PictureSizing.sample(numbers.size, 3)) {
+                        check()
+                        val made = picture(numbers[at])?.let { packed(it) } ?: continue
+                        bytes += made.second.size
+                        tried++
+                    }
+                    if (tried == 0) {
+                        Estimate.Impossible(NO_PICTURES)
+                    } else {
+                        Estimate.Size(
+                            bytes / tried * numbers.size, numbers.size > tried, 0, 0,
+                            listOf(countOf(numbers.size, "picture") + " found."),
+                        )
+                    }
+                }
+            }
+        }
+
+    /** Saves the pictures placed on [pages], each as it is stored where that is possible. */
+    private fun takeOut(chosen: Picked.Ready, pages: IntArray, name: String, progress: Progress): Work {
+        val saved = ArrayList<SavedPdf>()
+        var skipped = 0
+        var folder: String? = null
+        try {
+            withWorkFolder("pictures-out") { work ->
+                DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
+                    PdfEdit.read(file, work) {
+                        val numbers = picturesOnPages(pages) { progress.stopIfCancelled() }
+                        folder = if (numbers.size > 1) folderName(name) else null
+                        for ((index, number) in numbers.withIndex()) {
+                            progress.stopIfCancelled()
+                            progress.report(index, numbers.size)
+                            val made = try {
+                                picture(number)?.let { packed(it) }
+                            } catch (e: OutOfMemoryError) {
+                                null
+                            }
+                            if (made == null) {
+                                skipped++
+                                continue
+                            }
+                            val fileName = if (folder == null) name else "$name picture ${saved.size + 1}"
+                            saved.add(write(fileName, made.first, folder) { it.write(made.second) })
+                        }
+                    }
+                }
+            }
+            progress.stopIfCancelled()
+        } catch (e: Throwable) {
+            saved.forEach { context.contentResolver.delete(it.uri, null, null) }
+            throw e
+        }
+        if (saved.isEmpty()) return Work.Failed(NO_PICTURES)
+        val note = if (skipped > 0) {
+            countOf(skipped, "picture") + " of a kind Folio can’t take out " +
+                (if (skipped == 1) "was" else "were") + " left behind."
+        } else {
+            null
+        }
+        val into = folder
+        return if (into == null) {
+            Work.Done(saved.single(), note)
+        } else {
+            Work.SavedMany(saved.size, "${PendingPdf.FOLDER}/$into", note)
+        }
+    }
+
     private fun compressFormat(format: PictureFormat) = when (format) {
         PictureFormat.JPG -> Bitmap.CompressFormat.JPEG
         PictureFormat.PNG -> Bitmap.CompressFormat.PNG
@@ -129,6 +214,7 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
         start { chosen, progress ->
             val pages = PageRanges.parse(wanted.pages, chosen.pages)
                 ?: return@start Work.Failed("Those page numbers can't be read.")
+            if (wanted.inside) return@start takeOut(chosen, pages, name, progress)
             val folder = if (pages.size > 1) folderName(name) else null
             val saved = ArrayList<SavedPdf>()
             var reduced = false
@@ -167,6 +253,66 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
             }
         }
     }
+}
+
+private const val NO_PICTURES =
+    "There are no pictures inside these pages that can be taken out. Whole pages can still be saved as pictures."
+
+/** Object numbers of the pictures on [pages], each once however often it is drawn. */
+private fun PdfReader.picturesOnPages(pages: IntArray, check: () -> Unit): List<Int> {
+    val all = pages()
+    val found = LinkedHashSet<Int>()
+    for (index in pages) {
+        check()
+        all.getOrNull(index)?.let { found.addAll(picturesOn(it)) }
+    }
+    return found.toList()
+}
+
+/** The picture ready to be saved: its file type and its bytes; null if it can't be taken out. */
+private fun packed(picture: TakenPicture): Pair<String, ByteArray>? {
+    val bitmap = when (picture) {
+        is TakenPicture.Jpeg -> {
+            if (picture.mask == null) return "image/jpeg" to picture.data
+            masked(picture.data, picture.mask) ?: return "image/jpeg" to picture.data
+        }
+        is TakenPicture.Dots ->
+            Bitmap.createBitmap(picture.argb, picture.width, picture.height, Bitmap.Config.ARGB_8888)
+                .apply { setHasAlpha(picture.seeThrough) }
+    }
+    try {
+        val out = java.io.ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
+        return "image/png" to out.toByteArray()
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** A JPEG with its see-through parts put back. */
+private fun masked(jpeg: ByteArray, mask: TakenMask): Bitmap? {
+    val options = BitmapFactory.Options().apply { inMutable = true }
+    val bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options) ?: return null
+    val grey = mask.jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) ?: return null }
+    val width = bitmap.width
+    val height = bitmap.height
+    bitmap.setHasAlpha(true)
+    val row = IntArray(width)
+    for (y in 0 until height) {
+        bitmap.getPixels(row, 0, width, 0, y, width, 1)
+        val from = (y.toLong() * mask.height / height).toInt()
+        for (x in 0 until width) {
+            val at = (x.toLong() * mask.width / width).toInt()
+            val alpha = when {
+                grey != null -> grey.getPixel(minOf(at, grey.width - 1), minOf(from, grey.height - 1)) and 0xFF
+                else -> mask.dots!![from * mask.width + at].toInt() and 0xFF
+            }
+            row[x] = (row[x] and 0xFFFFFF) or (alpha shl 24)
+        }
+        bitmap.setPixels(row, 0, width, 0, y, width, 1)
+    }
+    grey?.recycle()
+    return bitmap
 }
 
 private const val MAX_PAGE_PIXELS = 20_000_000f
