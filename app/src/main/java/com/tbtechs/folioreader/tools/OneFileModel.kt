@@ -12,9 +12,15 @@ import com.tbtechs.folioreader.engine.PdfFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +73,41 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
 
     val source: StateFlow<Picked> get() = sourceState
     val work: StateFlow<Work> get() = workState
+
+    /**
+     * What running the tool would give, kept up to date as the file and [choices] change. [tryOut] works it
+     * out on a background thread and calls [check] often, which stops it when it is no longer wanted.
+     */
+    protected fun <C> estimating(choices: Flow<C>, tryOut: (Picked.Ready, C, check: () -> Unit) -> Estimate): StateFlow<Estimate> {
+        val state = MutableStateFlow<Estimate>(Estimate.None)
+        val worker = Dispatchers.IO.limitedParallelism(1)
+        viewModelScope.launch {
+            val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
+            combine(sourceState, choices, idle) { source, choice, free -> Triple(source, choice, free) }
+                .collectLatest { (source, choice, free) ->
+                    if (source !is Picked.Ready || !free) {
+                        state.value = Estimate.None
+                        return@collectLatest
+                    }
+                    state.value = Estimate.Working
+                    delay(400)
+                    state.value = withContext(worker) {
+                        try {
+                            tryOut(source, choice) { ensureActive() }
+                        } catch (e: IOException) {
+                            Estimate.None
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: RuntimeException) {
+                            Estimate.None
+                        } catch (e: OutOfMemoryError) {
+                            Estimate.None
+                        }
+                    }
+                }
+        }
+        return state
+    }
 
     fun open(uri: Uri) {
         check(uri, null)

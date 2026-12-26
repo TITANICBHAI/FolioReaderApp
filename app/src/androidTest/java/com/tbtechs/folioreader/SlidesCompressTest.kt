@@ -6,7 +6,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.tools.Estimate
 import com.tbtechs.folioreader.tools.Picked
+import com.tbtechs.folioreader.tools.SlidePictures
 import com.tbtechs.folioreader.tools.SlidesCompressModel
 import com.tbtechs.folioreader.tools.Work
 import kotlinx.coroutines.flow.first
@@ -20,6 +22,7 @@ import java.util.Random
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class SlidesCompressTest {
@@ -53,6 +56,35 @@ class SlidesCompressTest {
         }
         photo.recycle()
         return heavy
+    }
+
+    @Test
+    fun aTargetSizeIsMetAndTheEstimateIsClose() {
+        val folder = File(context.cacheDir, "slidestarget").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val source = heavySlides(folder)
+        val model = SlidesCompressModel(context.applicationContext as Application)
+        model.open(Uri.fromFile(source))
+        runBlocking { withTimeout(90_000) { model.source.first { it is Picked.Ready } } }
+        val target = source.length() / 4
+        instrumentation.runOnMainSync {
+            model.change { it.copy(pictures = SlidePictures.TARGET, target = "${target / 1024}", inMegabytes = false) }
+        }
+        val promised = runBlocking { withTimeout(120_000) { model.estimate.first { it is Estimate.Size } } } as Estimate.Size
+        instrumentation.runOnMainSync { model.compress("slides-target") }
+        val work = runBlocking { withTimeout(180_000) { model.work.first { it !is Work.Running && it !is Work.Idle } } }
+        assertTrue("got ${(work as? Work.Failed)?.message ?: (work as? Work.Unchanged)?.message}", work is Work.Done)
+        val saved = (work as Work.Done).saved
+        try {
+            Log.i("FolioRender", "slides target $target: promised ${promised.bytes}, made ${saved.size}")
+            assertTrue("${saved.size} is over $target", saved.size <= target)
+            assertTrue("promised ${promised.bytes}, made ${saved.size}", abs(promised.bytes - saved.size) <= saved.size / 4)
+        } finally {
+            context.contentResolver.delete(saved.uri, null, null)
+            folder.deleteRecursively()
+        }
     }
 
     @Test

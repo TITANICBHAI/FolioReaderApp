@@ -1,12 +1,20 @@
 package com.tbtechs.folioreader.tools
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,12 +35,23 @@ private val TEXT = OneFileText(
 @Composable
 fun CompressScreen(model: CompressModel, onBack: () -> Unit) {
     val choice by model.choice.collectAsStateWithLifecycle()
-    OneFileScreen(model, TEXT, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" }) {
+    val estimate by model.estimate.collectAsStateWithLifecycle()
+    OneFileScreen(
+        model, TEXT, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
+        canRun = { choice.ready }, estimate = estimate,
+    ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(Strength.entries.map { it to it.label }, choice.strength) { strength ->
             model.change { it.copy(strength = strength) }
         }
         Hint(choice.strength.explanation)
+        if (choice.strength == Strength.TARGET) {
+            TargetSize(
+                choice.target, choice.inMegabytes,
+                onTarget = { typed -> model.change { it.copy(target = typed) } },
+                onUnit = { mb -> model.change { it.copy(inMegabytes = mb) } },
+            )
+        }
         if (choice.strength == Strength.CUSTOM) {
             ValueSlider("Picture quality: ${choice.quality}", "Picture quality", choice.quality, CompressChoice.QUALITIES) { value ->
                 model.change { it.copy(quality = value) }
@@ -65,12 +84,23 @@ private val SLIDES = OneFileText(
 @Composable
 fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
     val choice by model.choice.collectAsStateWithLifecycle()
-    OneFileScreen(model, SLIDES, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" }) {
+    val estimate by model.estimate.collectAsStateWithLifecycle()
+    OneFileScreen(
+        model, SLIDES, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
+        canRun = { choice.ready }, estimate = estimate,
+    ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(SlidePictures.entries.map { it to it.label }, choice.pictures) { pictures ->
             model.change { it.copy(pictures = pictures) }
         }
         Hint(choice.pictures.explanation)
+        if (choice.pictures == SlidePictures.TARGET) {
+            TargetSize(
+                choice.target, choice.inMegabytes,
+                onTarget = { typed -> model.change { it.copy(target = typed) } },
+                onUnit = { mb -> model.change { it.copy(inMegabytes = mb) } },
+            )
+        }
         if (choice.pictures == SlidePictures.CUSTOM) {
             ValueSlider("Picture quality: ${choice.quality}", "Picture quality", choice.quality, SlidesChoice.QUALITIES) { value ->
                 model.change { it.copy(quality = value) }
@@ -80,6 +110,23 @@ fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
             }
         }
         Hint("Videos and sounds are kept as they are.")
+    }
+}
+
+/** A file size to get under, with its unit. */
+@Composable
+private fun TargetSize(typed: String, inMegabytes: Boolean, onTarget: (String) -> Unit, onUnit: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { new -> onTarget(new.filter { it.isDigit() || it == '.' || it == ',' }.take(8)) },
+            singleLine = true,
+            label = { Text("At most") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(selected = !inMegabytes, onClick = { onUnit(false) }, label = { Text("KB") })
+        FilterChip(selected = inMegabytes, onClick = { onUnit(true) }, label = { Text("MB") })
     }
 }
 

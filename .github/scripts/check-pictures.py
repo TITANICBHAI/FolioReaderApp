@@ -32,7 +32,8 @@ CASES = [
     ('smooth.tif', smooth, (300, 280), 0),
     ('holed.tif', holed, (37, 23), 0),
     ('flat.gif', flat, (37, 23), 0),
-    ('smooth.gif', smooth, (300, 280), 6),
+    # Pillow's own dithered 256-colour version of this gradient is about 9 away.
+    ('smooth.gif', smooth, (300, 280), 10),
     ('noise.gif', noise, (211, 197), 40),
     ('holed.gif', holed, (37, 23), 0),
     ('dot.gif', dot, (1, 1), 0),

@@ -57,6 +57,20 @@ object PictureSizing {
     }
 
     /**
+     * [count] settings run from the gentlest to the harshest. Returns the first whose [predict]ed size is at
+     * most [target], or the last one when none is.
+     */
+    fun gentlestWithin(count: Int, target: Long, predict: (Int) -> Long): Int {
+        var low = 0
+        var high = count - 1
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (predict(middle) <= target) high = middle else low = middle + 1
+        }
+        return low
+    }
+
+    /**
      * A JPEG grown to at least [atLeast] bytes with comments, which every program skips; it looks the same.
      * Returns it unchanged when it is already large enough or isn't a JPEG.
      */

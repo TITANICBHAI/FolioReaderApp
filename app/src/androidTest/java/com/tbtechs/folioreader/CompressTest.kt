@@ -125,6 +125,19 @@ class CompressTest {
     }
 
     @Test
+    fun theEstimateIsCloseToTheRealSize() {
+        val source = photoAndText()
+        val plain = File(folder, "plain.pdf")
+        withPdf(source) { PdfShrink.unlocked(it, plain) }
+        for (settings in listOf(CompressSettings.LIGHT, CompressSettings.BALANCED, CompressSettings.STRONG)) {
+            val promised = PdfShrink.estimate(plain, settings)!!
+            val (made, _) = shrink(source, settings, "estimate-${settings.dpi}.pdf")
+            Log.i("FolioRender", "estimate ${settings.dpi}: promised $promised, made ${made.length()}")
+            assertTrue("promised $promised, made ${made.length()}", abs(promised - made.length()) <= made.length() / 3 + 4096)
+        }
+    }
+
+    @Test
     fun aLosslessPhotoIsMadeSmallerAndThePageStillLooksTheSame() {
         val source = photoAndText()
         val (balanced, changed) = shrink(source, CompressSettings.BALANCED, "balanced.pdf")

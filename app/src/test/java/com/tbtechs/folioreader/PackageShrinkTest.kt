@@ -40,6 +40,16 @@ class PackageShrinkTest {
     }
 
     @Test
+    fun theEstimateTakesOffWhatThePicturesWouldSave() {
+        val source = archive(listOf("ppt/media/image1.jpg" to large, "ppt/media/image2.jpg" to large))
+        // Halving two pictures of 100,000 bytes takes 100,000 off the file.
+        val estimate = PackageShrink.estimate(source) { _, data -> data.copyOf(data.size / 2) }
+        assertEquals((source.length() - 100_000).coerceAtLeast(1024), estimate)
+        val without = archive(listOf("a.xml" to small))
+        assertEquals(without.length(), PackageShrink.estimate(without) { _, _ -> null })
+    }
+
+    @Test
     fun onlyLargePicturesAreOfferedAndEveryPartStaysInPlace() {
         val source = archive(
             listOf(

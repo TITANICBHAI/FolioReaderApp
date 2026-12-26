@@ -36,6 +36,16 @@ class PictureSizingTest {
         assertNull(PictureSizing.bestWithin(50, 10, 100, encode))
     }
 
+    @Test
+    fun theGentlestSettingUnderTheTargetIsChosen() {
+        val sizes = longArrayOf(900, 700, 500, 300, 100)
+        assertEquals(0, PictureSizing.gentlestWithin(5, 1000) { sizes[it] })
+        assertEquals(2, PictureSizing.gentlestWithin(5, 500) { sizes[it] })
+        assertEquals(3, PictureSizing.gentlestWithin(5, 499) { sizes[it] })
+        // Nothing fits: the harshest.
+        assertEquals(4, PictureSizing.gentlestWithin(5, 50) { sizes[it] })
+    }
+
     /** The front of a JPEG: its start, a JFIF header, and then the rest. */
     private val front = byteArrayOf(-1, -40, -1, -32, 0, 7, 'J'.code.toByte(), 'F'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 0)
     private val rest = byteArrayOf(-1, -37, 0, 4, 1, 2, -1, -39)

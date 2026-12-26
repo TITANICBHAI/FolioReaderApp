@@ -59,6 +59,7 @@ fun OneFileScreen(
     onRun: (name: String) -> Unit,
     defaultName: (Picked.Ready) -> String,
     canRun: (Picked.Ready) -> Boolean = { true },
+    estimate: Estimate = Estimate.None,
     options: @Composable ColumnScope.(Picked.Ready) -> Unit = {},
 ) {
     val source by model.source.collectAsStateWithLifecycle()
@@ -110,11 +111,14 @@ fun OneFileScreen(
                 onBack = leave,
                 bottomBar = {
                     Surface(tonalElevation = 3.dp) {
-                        Button(
-                            onClick = { onRun(name) },
-                            enabled = canRun(current),
-                            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
-                        ) { Text(text.action) }
+                        Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EstimateLine(estimate, current.size)
+                            Button(
+                                onClick = { onRun(name) },
+                                enabled = canRun(current),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(text.action) }
+                        }
                     }
                 },
             ) { padding ->

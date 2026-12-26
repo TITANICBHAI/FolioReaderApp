@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.tbtechs.folioreader.data.describeFile
+import com.tbtechs.folioreader.data.formatSize
 import com.tbtechs.folioreader.doc.DocKind
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.doc.OpenResult
@@ -22,6 +23,7 @@ enum class SlidePictures(val label: String, val side: Int, val quality: Int, val
     LIGHT("Light", 2560, 85, "Pictures stay sharp on a large screen. Smallest saving."),
     BALANCED("Medium", 1920, 75, "Good for presenting on an ordinary screen or projector."),
     STRONG("Strong", 1280, 60, "Smallest file. Pictures look soft when shown large."),
+    TARGET("Size", 1920, 75, "Folio picks the best quality that fits under the size you type."),
     CUSTOM("Custom", 1920, 75, "Choose the picture quality and size yourself."),
 }
 
@@ -30,13 +32,26 @@ data class SlidesChoice(
     val quality: Int = SlidePictures.BALANCED.quality,
     /** The longest side a picture may keep, in pixels. */
     val side: Int = SlidePictures.BALANCED.side,
+    /** The size to get under, as typed. */
+    val target: String = "",
+    val inMegabytes: Boolean = true,
 ) {
+    val targetBytes: Long? get() = bytesOf(target, inMegabytes)
+
+    val ready: Boolean get() = pictures != SlidePictures.TARGET || targetBytes != null
+
     val usedQuality: Int get() = if (pictures == SlidePictures.CUSTOM) quality else pictures.quality
     val usedSide: Int get() = if (pictures == SlidePictures.CUSTOM) side else pictures.side
 
     companion object {
         val QUALITIES = 20..95
         val SIDES = 640..4000
+
+        /** What "Size" chooses from, as quality and longest side, gentlest first. */
+        val LADDER = listOf(
+            90 to 3200, 85 to 2560, 80 to 2200, 75 to 1920, 65 to 1600, 60 to 1280, 50 to 1024, 40 to 800,
+            30 to 640, 20 to 480,
+        )
     }
 }
 
@@ -55,12 +70,64 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
     private val choiceState = MutableStateFlow(SlidesChoice())
     val choice: StateFlow<SlidesChoice> get() = choiceState
 
+    /** A copy of the chosen file, kept so that each estimate doesn't read it in again. */
+    private var copy: File? = null
+    private var copyOf: Picked.Ready? = null
+
+    val estimate: StateFlow<Estimate> = estimating(choiceState) { chosen, wanted, check ->
+        val source = localCopy(chosen)
+        fun predict(quality: Int, side: Int) =
+            PackageShrink.estimate(source, check) { _, data -> smaller(data, side, quality) }
+        when {
+            !wanted.ready -> Estimate.None
+            wanted.pictures == SlidePictures.TARGET -> {
+                val target = wanted.targetBytes!!
+                val ladder = SlidesChoice.LADDER
+                val predicted = HashMap<Int, Long>()
+                val rung = PictureSizing.gentlestWithin(ladder.size, target) { at ->
+                    predicted.getOrPut(at) { predict(ladder[at].first, ladder[at].second) }
+                }
+                val size = predicted.getOrPut(rung) { predict(ladder[rung].first, ladder[rung].second) }
+                val notes = if (size > target) {
+                    listOf("It may not get under that: ${formatSize(size)} looks like the smallest.")
+                } else {
+                    emptyList()
+                }
+                Estimate.Size(size, true, 0, 0, notes)
+            }
+            else -> Estimate.Size(predict(wanted.usedQuality, wanted.usedSide), true, 0, 0, emptyList())
+        }
+    }
+
+    private fun localCopy(chosen: Picked.Ready): File {
+        val kept = copy
+        if (copyOf === chosen && kept != null && kept.exists()) return kept
+        val folder = File(context.cacheDir, "estimate").apply { mkdirs() }
+        val file = File(folder, "slides.pptx")
+        copyOf = null
+        context.contentResolver.openInputStream(chosen.uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        copy = file
+        copyOf = chosen
+        return file
+    }
+
+    private fun dropCopy() {
+        copy?.delete()
+        copy = null
+        copyOf = null
+    }
+
+    override fun onCleared() {
+        dropCopy()
+    }
+
     fun change(update: (SlidesChoice) -> SlidesChoice) {
         choiceState.update(update)
     }
 
     override fun forget() {
         choiceState.value = SlidesChoice()
+        dropCopy()
     }
 
     override fun inspect(uri: Uri, password: String?): Picked {
@@ -82,21 +149,42 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
 
     fun compress(name: String) {
         val wanted = choice.value
+        if (!wanted.ready) return
         start { chosen, progress ->
+            val target = if (wanted.pictures == SlidePictures.TARGET) wanted.targetBytes else null
+            if (target != null && chosen.size in 1..target) {
+                return@start Work.Unchanged("This file is already under that size, so nothing was saved.")
+            }
             withWorkFolder("slides") { folder ->
                 val source = File(folder, "source.pptx")
                 context.contentResolver.openInputStream(chosen.uri)!!.use { input ->
                     source.outputStream().use { input.copyTo(it) }
                 }
                 val result = File(folder, "result.pptx")
-                result.outputStream().buffered().use { out ->
+                fun shrink(quality: Int, side: Int) = result.outputStream().buffered().use { out ->
                     PackageShrink.shrink(
                         source, out,
                         step = { done, total ->
                             progress.stopIfCancelled()
                             progress.report(done, total)
                         },
-                    ) { _, data -> smaller(data, wanted.usedSide, wanted.usedQuality) }
+                    ) { _, data -> smaller(data, side, quality) }
+                }
+                if (target == null) {
+                    shrink(wanted.usedQuality, wanted.usedSide)
+                } else {
+                    // Start where the estimate says, then go harsher for as long as the real file is too big.
+                    val ladder = SlidesChoice.LADDER
+                    var rung = PictureSizing.gentlestWithin(ladder.size, target) { at ->
+                        PackageShrink.estimate(source, progress::stopIfCancelled) { _, data ->
+                            smaller(data, ladder[at].second, ladder[at].first)
+                        }
+                    }
+                    shrink(ladder[rung].first, ladder[rung].second)
+                    while (result.length() > target && rung < ladder.lastIndex) {
+                        rung++
+                        shrink(ladder[rung].first, ladder[rung].second)
+                    }
                 }
                 // Open the copy the way the reader would, to be sure no slide was lost.
                 val slides = when (val opened = DocumentOpener.open(context, Uri.fromFile(result), chosen.name)) {
@@ -107,7 +195,11 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
                 val after = result.length()
                 when {
                     slides != chosen.pages -> Work.Failed("The smaller copy didn't open properly, so it wasn't kept.")
-                    after > before * 0.97 -> Work.Unchanged(
+                    target != null && after > target -> Work.Unchanged(
+                        "This file can’t be made that small. The smallest it gets is ${formatSize(after)}, " +
+                            "so nothing was saved.",
+                    )
+                    target == null && after > before * 0.97 -> Work.Unchanged(
                         "This file is already compact: there is nothing worth taking out at this strength.",
                     )
                     else -> {
