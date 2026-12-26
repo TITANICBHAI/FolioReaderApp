@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.engine.PdfFile
+import com.tbtechs.folioreader.tools.Estimate
 import com.tbtechs.folioreader.tools.OneFileModel
 import com.tbtechs.folioreader.tools.PagePicturesModel
 import com.tbtechs.folioreader.tools.PdfTextModel
@@ -77,6 +78,29 @@ class ConvertTest {
 
     private fun <T> withSaved(saved: SavedPdf, block: (PdfFile) -> T): T =
         DocumentOpener.openPdf(context, saved.uri, saved.name).use(block)
+
+    private fun estimate(flow: kotlinx.coroutines.flow.StateFlow<Estimate>): Estimate.Size = runBlocking {
+        withTimeout(90_000) { flow.first { it is Estimate.Size } } as Estimate.Size
+    }
+
+    @Test
+    fun eachConverterSaysHowLargeTheResultWillBe() {
+        val pictures = PagePicturesModel(application)
+        assertTrue(picked(pictures, asset("encrypted.pdf")) is Picked.Locked)
+        assertTrue(unlocked(pictures, "secret") is Picked.Ready)
+        assertTrue(estimate(pictures.estimate).bytes > 1000)
+
+        val text = PdfTextModel(application)
+        picked(text, asset("encrypted.pdf"))
+        unlocked(text, "secret")
+        val promised = estimate(text.estimate)
+        text.extract("convert-estimate-text")
+        val saved = done(finished(text))
+        assertTrue(
+            "promised ${promised.bytes}, made ${saved.size}",
+            kotlin.math.abs(promised.bytes - saved.size) <= 16,
+        )
+    }
 
     @Test
     fun thePasswordComesOffAndTheTextStays() {

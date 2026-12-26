@@ -15,6 +15,7 @@ import com.tbtechs.folioreader.engine.PdfTools
 import com.tbtechs.folioreader.reader.drawPdf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
@@ -85,6 +86,54 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
         choiceState.update(update)
     }
 
+    /** Draws and packs a few of the chosen pages to say how large all the pictures will be. */
+    val estimate: StateFlow<Estimate> = estimating(choiceState) { chosen, wanted, check ->
+        val pages = PageRanges.parse(wanted.pages, chosen.pages) ?: return@estimating Estimate.None
+        val tried = PictureSizing.sample(pages.size, 3)
+        var bytes = 0L
+        DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
+            for (at in tried) {
+                check()
+                val (bitmap, _) = picture(file, pages[at], wanted.dpi)
+                try {
+                    val out = java.io.ByteArrayOutputStream()
+                    bitmap.compress(compressFormat(wanted.format), wanted.quality, out)
+                    bytes += out.size()
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        val all = bytes / tried.size * pages.size
+        val notes = if (pages.size > 1) listOf(countOf(pages.size, "picture")) else emptyList()
+        Estimate.Size(all, pages.size > tried.size, 0, 0, notes)
+    }
+
+    private fun compressFormat(format: PictureFormat) = when (format) {
+        PictureFormat.JPG -> Bitmap.CompressFormat.JPEG
+        PictureFormat.PNG -> Bitmap.CompressFormat.PNG
+    }
+
+    /** A page drawn at [dpi] dots per inch, and whether it had to be made smaller to fit in memory. */
+    private fun picture(file: PdfFile, page: Int, dpi: Int): Pair<Bitmap, Boolean> {
+        var width = file.width(page) * dpi / 72f
+        var height = file.height(page) * dpi / 72f
+        var reduced = false
+        val pixels = width * height
+        if (pixels > MAX_PIXELS) {
+            val scale = sqrt(MAX_PIXELS / pixels)
+            width *= scale
+            height *= scale
+            reduced = true
+        }
+        val bitmap = Bitmap.createBitmap(
+            width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
+        )
+        bitmap.eraseColor(Color.WHITE)
+        PdfException.check(file.render(page, bitmap, 0, 0, bitmap.width, bitmap.height))
+        return bitmap to reduced
+    }
+
     override fun refusal(file: PdfFile): String? = if (file.canCopy) null else NO_COPYING
 
     fun save(name: String) {
@@ -100,30 +149,13 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
                     for ((index, page) in pages.withIndex()) {
                         progress.stopIfCancelled()
                         progress.report(index, pages.size)
-                        var width = file.width(page) * wanted.dpi / 72f
-                        var height = file.height(page) * wanted.dpi / 72f
-                        val pixels = width * height
-                        if (pixels > MAX_PIXELS) {
-                            val scale = sqrt(MAX_PIXELS / pixels)
-                            width *= scale
-                            height *= scale
-                            reduced = true
-                        }
-                        val bitmap = Bitmap.createBitmap(
-                            width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1),
-                            Bitmap.Config.ARGB_8888,
-                        )
+                        val (bitmap, smaller) = picture(file, page, wanted.dpi)
+                        if (smaller) reduced = true
                         try {
-                            bitmap.eraseColor(Color.WHITE)
-                            PdfException.check(file.render(page, bitmap, 0, 0, bitmap.width, bitmap.height))
                             val fileName = if (folder == null) name else "$name page ${page + 1}"
                             saved.add(
                                 write(fileName, wanted.format.type, folder) { out ->
-                                    val format = when (wanted.format) {
-                                        PictureFormat.JPG -> Bitmap.CompressFormat.JPEG
-                                        PictureFormat.PNG -> Bitmap.CompressFormat.PNG
-                                    }
-                                    if (!bitmap.compress(format, wanted.quality, out)) {
+                                    if (!bitmap.compress(compressFormat(wanted.format), wanted.quality, out)) {
                                         throw IOException("The picture can't be written.")
                                     }
                                 },
@@ -156,6 +188,23 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
 /** Saves the words of a PDF as a text file. */
 class PdfTextModel(application: Application) : OneFileModel(application) {
     override fun refusal(file: PdfFile): String? = if (file.canCopy) null else NO_COPYING
+
+    val estimate: StateFlow<Estimate> = estimating(flowOf(Unit)) { chosen, _, check ->
+        val tried = PictureSizing.sample(chosen.pages, 20)
+        var bytes = 0L
+        DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
+            for (page in tried) {
+                check()
+                val words = plainText(file.textPage(page)?.text.orEmpty())
+                if (words.isNotEmpty()) bytes += words.toByteArray(Charsets.UTF_8).size + 2
+            }
+        }
+        if (bytes == 0L) {
+            Estimate.Impossible("No text found. These pages are probably pictures.")
+        } else {
+            Estimate.Size(bytes * chosen.pages / tried.size, chosen.pages > tried.size, 0, 0, emptyList())
+        }
+    }
 
     fun extract(fileName: String) {
         start { chosen, progress ->
@@ -207,6 +256,20 @@ class ToPdfModel(application: Application) : OneFileModel(application) {
         }
     }
 
+    /** Draws a few pages to say about how large the PDF will be. */
+    val estimate: StateFlow<Estimate> = estimating(flowOf(Unit)) { chosen, _, check ->
+        when (val result = DocumentOpener.open(context, chosen.uri, chosen.name)) {
+            is OpenResult.Success -> result.document.use { document ->
+                val tried = PictureSizing.sample(document.pageCount, 4)
+                val counter = CountingStream()
+                drawPdf(document, counter, stopped = { check(); false }, pages = tried)
+                val all = counter.count * document.pageCount / tried.size
+                Estimate.Size(all, document.pageCount > tried.size, 0, 0, emptyList())
+            }
+            else -> Estimate.None
+        }
+    }
+
     fun convert(fileName: String) {
         start { chosen, progress ->
             when (val result = DocumentOpener.open(context, chosen.uri, chosen.name)) {
@@ -228,5 +291,19 @@ class ToPdfModel(application: Application) : OneFileModel(application) {
 
     private companion object {
         const val ALREADY_PDF = "This file is already a PDF."
+    }
+}
+
+/** Counts the bytes written to it and keeps none of them. */
+internal class CountingStream : java.io.OutputStream() {
+    var count = 0L
+        private set
+
+    override fun write(b: Int) {
+        count++
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        count += len
     }
 }

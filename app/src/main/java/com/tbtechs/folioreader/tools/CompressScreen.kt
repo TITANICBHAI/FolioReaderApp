@@ -38,7 +38,7 @@ fun CompressScreen(model: CompressModel, onBack: () -> Unit) {
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
         model, TEXT, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
-        canRun = { choice.ready }, estimate = estimate,
+        canRun = { choice.ready }, estimate = estimate, compareSizes = true,
     ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(Strength.entries.map { it to it.label }, choice.strength) { strength ->
@@ -87,7 +87,7 @@ fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
         model, SLIDES, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
-        canRun = { choice.ready }, estimate = estimate,
+        canRun = { choice.ready }, estimate = estimate, compareSizes = true,
     ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(SlidePictures.entries.map { it to it.label }, choice.pictures) { pictures ->

@@ -12,8 +12,14 @@ import com.tbtechs.folioreader.doc.DocumentOpener
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,6 +47,39 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
 
     // Two at a time keeps a long list from starting a hundred decoders.
     private val decoders: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+    private val estimateState = MutableStateFlow<Estimate>(Estimate.None)
+    val estimate: StateFlow<Estimate> get() = estimateState
+    private val estimator = Dispatchers.IO.limitedParallelism(1)
+
+    init {
+        viewModelScope.launch {
+            val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
+            combine(itemState, optionState, idle) { pictures, chosen, free -> Triple(pictures, chosen, free) }
+                .collectLatest { (pictures, chosen, free) ->
+                    if (pictures.isEmpty() || !free) {
+                        estimateState.value = Estimate.None
+                        return@collectLatest
+                    }
+                    estimateState.value = Estimate.Working
+                    delay(400)
+                    estimateState.value = withContext(estimator) {
+                        try {
+                            val (bytes, guess) = PicturePdf.estimate(context, pictures, chosen) { ensureActive() }
+                            Estimate.Size(bytes, guess, 0, 0, emptyList())
+                        } catch (e: IOException) {
+                            Estimate.None
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: RuntimeException) {
+                            Estimate.None
+                        } catch (e: OutOfMemoryError) {
+                            Estimate.None
+                        }
+                    }
+                }
+        }
+    }
 
     fun add(uris: List<Uri>) {
         if (uris.isEmpty()) return

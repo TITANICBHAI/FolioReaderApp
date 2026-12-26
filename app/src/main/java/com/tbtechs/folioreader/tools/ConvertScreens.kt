@@ -37,11 +37,13 @@ private val PICTURES = OneFileText(
 @Composable
 fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
     val choice by model.choice.collectAsStateWithLifecycle()
+    val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
         model, PICTURES, onBack,
         onRun = model::save,
         defaultName = { it.stem },
         canRun = { PageRanges.parse(choice.pages, it.pages) != null },
+        estimate = estimate,
     ) { file ->
         Text("Format", style = MaterialTheme.typography.titleSmall)
         Choices(PictureFormat.entries.map { it to it.label }, choice.format) { format ->
@@ -73,7 +75,8 @@ private val PDF_TEXT = OneFileText(
 
 @Composable
 fun PdfTextScreen(model: PdfTextModel, onBack: () -> Unit) {
-    OneFileScreen(model, PDF_TEXT, onBack, onRun = model::extract, defaultName = { it.stem })
+    val estimate by model.estimate.collectAsStateWithLifecycle()
+    OneFileScreen(model, PDF_TEXT, onBack, onRun = model::extract, defaultName = { it.stem }, estimate = estimate)
 }
 
 private val TO_PDF = OneFileText(
@@ -96,7 +99,8 @@ private val TO_PDF = OneFileText(
 
 @Composable
 fun ToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
-    OneFileScreen(model, TO_PDF, onBack, onRun = model::convert, defaultName = { it.stem }) {
+    val estimate by model.estimate.collectAsStateWithLifecycle()
+    OneFileScreen(model, TO_PDF, onBack, onRun = model::convert, defaultName = { it.stem }, estimate = estimate) {
         Hint("Animations and transitions can't be part of a PDF: each slide becomes one page. Word pages may break in slightly different places than in Word.")
     }
 }

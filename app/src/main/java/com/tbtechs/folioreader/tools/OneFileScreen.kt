@@ -60,6 +60,8 @@ fun OneFileScreen(
     defaultName: (Picked.Ready) -> String,
     canRun: (Picked.Ready) -> Boolean = { true },
     estimate: Estimate = Estimate.None,
+    /** Whether to show the chosen file's size beside the estimate, as for a smaller copy of it. */
+    compareSizes: Boolean = false,
     options: @Composable ColumnScope.(Picked.Ready) -> Unit = {},
 ) {
     val source by model.source.collectAsStateWithLifecycle()
@@ -112,7 +114,7 @@ fun OneFileScreen(
                 bottomBar = {
                     Surface(tonalElevation = 3.dp) {
                         Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            EstimateLine(estimate, current.size)
+                            EstimateLine(estimate, if (compareSizes) current.size else 0)
                             Button(
                                 onClick = { onRun(name) },
                                 enabled = canRun(current),

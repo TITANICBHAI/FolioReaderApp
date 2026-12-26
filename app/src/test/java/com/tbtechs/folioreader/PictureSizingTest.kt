@@ -46,6 +46,12 @@ class PictureSizingTest {
         assertEquals(4, PictureSizing.gentlestWithin(5, 50) { sizes[it] })
     }
 
+    @Test
+    fun aSampleIsSpreadOverTheWholeList() {
+        assertArrayEquals(intArrayOf(0, 1), PictureSizing.sample(2, 3))
+        assertArrayEquals(intArrayOf(0, 3, 6), PictureSizing.sample(10, 3))
+    }
+
     /** The front of a JPEG: its start, a JFIF header, and then the rest. */
     private val front = byteArrayOf(-1, -40, -1, -32, 0, 7, 'J'.code.toByte(), 'F'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 0)
     private val rest = byteArrayOf(-1, -37, 0, 4, 1, 2, -1, -39)

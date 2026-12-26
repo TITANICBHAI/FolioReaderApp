@@ -47,6 +47,7 @@ fun PicturesScreen(model: PicturesModel, onBack: () -> Unit) {
     val items by model.items.collectAsStateWithLifecycle()
     val options by model.options.collectAsStateWithLifecycle()
     val work by model.work.collectAsStateWithLifecycle()
+    val estimate by model.estimate.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("Pictures") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { model.add(it) }
     val leave: () -> Unit = {
@@ -68,6 +69,7 @@ fun PicturesScreen(model: PicturesModel, onBack: () -> Unit) {
                             "${countOf(items.size, "picture")} → ${countOf(items.size, "page")}",
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                        EstimateLine(estimate, items.sumOf { it.size.coerceAtLeast(0) })
                         Button(onClick = { model.create(name) }, modifier = Modifier.fillMaxWidth()) { Text("Create PDF") }
                     }
                 }
