@@ -19,6 +19,8 @@ private fun extensionFor(type: String) = when (type) {
     "image/jpeg" -> "jpg"
     "image/png" -> "png"
     "image/webp" -> "webp"
+    "image/heic" -> "heic"
+    "image/avif" -> "avif"
     "image/gif" -> "gif"
     "image/bmp" -> "bmp"
     "image/tiff" -> "tif"

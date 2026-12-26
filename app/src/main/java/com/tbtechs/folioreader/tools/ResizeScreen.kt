@@ -47,6 +47,7 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
     val work by model.work.collectAsStateWithLifecycle()
     val dimensions by model.dimensions.collectAsStateWithLifecycle()
     val estimate by model.estimate.collectAsStateWithLifecycle()
+    val formats by model.formats.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("Pictures") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { model.add(it) }
     val choose: () -> Unit = { picker.launch(arrayOf("image/*")) }
@@ -98,7 +99,7 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
                 }
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedButton(onClick = choose) { Text("Add more pictures") }
-                    Options(choice, dimensions[items.first().id], items.size > 1, model::change)
+                    Options(choice, formats, dimensions[items.first().id], items.size > 1, model::change)
                     if (items.size == 1) {
                         NameField(name, { name = it }, suffix = "")
                     } else {
@@ -132,13 +133,14 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
 @Composable
 private fun Options(
     choice: ResizeChoice,
+    formats: List<NewFormat>,
     first: Pair<Int, Int>?,
     several: Boolean,
     change: ((ResizeChoice) -> ResizeChoice) -> Unit,
 ) {
     Text("Format", style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (format in NewFormat.entries) {
+        for (format in formats) {
             FilterChip(
                 selected = choice.format == format,
                 onClick = { change { it.copy(format = format) } },
@@ -150,7 +152,7 @@ private fun Options(
         ValueSlider("Quality: ${choice.quality}", "Quality", choice.quality, ResizeChoice.QUALITIES) { value ->
             change { it.copy(quality = value) }
         }
-        Hint("Quality counts for JPG and WebP. PNG keeps every detail.")
+        Hint("Quality does not change PNG pictures, which keep every detail.")
     } else if (choice.format == NewFormat.GIF) {
         Hint("A GIF holds only 256 colours, so photos look grainy.")
     } else if (choice.format == NewFormat.ICO) {

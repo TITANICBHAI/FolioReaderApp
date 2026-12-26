@@ -35,10 +35,19 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 enum class NewFormat(val label: String) {
-    SAME("As before"), JPG("JPG"), PNG("PNG"), WEBP("WebP"), GIF("GIF"), BMP("BMP"), TIFF("TIFF"), ICO("Icon (ICO)");
+    SAME("As before"), JPG("JPG"), PNG("PNG"), WEBP("WebP"), HEIC("HEIC"), AVIF("AVIF"),
+    GIF("GIF"), BMP("BMP"), TIFF("TIFF"), ICO("Icon (ICO)");
 
     /** Whether the quality setting changes anything. */
-    val hasQuality: Boolean get() = this == SAME || this == JPG || this == WEBP
+    val hasQuality: Boolean get() = this == SAME || this == JPG || this == WEBP || this == HEIC || this == AVIF
+
+    /** Set for a format that only some phones can write. */
+    val needsEncoder: ModernPictures.Kind?
+        get() = when (this) {
+            HEIC -> ModernPictures.Kind.HEIC
+            AVIF -> ModernPictures.Kind.AVIF
+            else -> null
+        }
 
     /** Whether a file in this format can be grown to a smallest size. */
     val canBeGrown: Boolean get() = this == SAME || this == JPG || this == PNG
@@ -135,6 +144,11 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     private val choiceState = MutableStateFlow(ResizeChoice())
     private val workState = MutableStateFlow<Work>(Work.Idle)
 
+    private val formatState = MutableStateFlow(NewFormat.entries.filter { it.needsEncoder == null })
+
+    /** The formats to offer. HEIC and AVIF join once this phone has shown that it can write them. */
+    val formats: StateFlow<List<NewFormat>> get() = formatState
+
     val items: StateFlow<List<Picture>> get() = itemState
     val choice: StateFlow<ResizeChoice> get() = choiceState
     val work: StateFlow<Work> get() = workState
@@ -150,6 +164,13 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
     private val estimator = Dispatchers.Default.limitedParallelism(1)
 
     init {
+        viewModelScope.launch {
+            formatState.value = withContext(Dispatchers.IO) {
+                NewFormat.entries.filter { format ->
+                    format.needsEncoder?.let { ModernPictures.canWrite(context, it) } ?: true
+                }
+            }
+        }
         viewModelScope.launch {
             val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
             combine(itemState, choiceState, idle) { pictures, wanted, free -> Triple(pictures, wanted, free) }
@@ -292,6 +313,8 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         JPG("image/jpeg", true, true, MOST_PIXELS),
         PNG("image/png", false, false, MOST_PIXELS),
         WEBP("image/webp", true, false, MOST_PIXELS),
+        HEIC("image/heic", true, true, MOST_PIXELS),
+        AVIF("image/avif", true, true, MOST_PIXELS),
         // These are written by the app itself, which needs more memory for each pixel.
         GIF("image/gif", false, false, MOST_OWN_PIXELS),
         BMP("image/bmp", false, true, MOST_OWN_PIXELS),
@@ -422,6 +445,10 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         }
         val format = formatFor(wanted, sourceType)
         if (moving) notes.add("Only the first frame of an animation is kept.")
+        if (wanted.format == NewFormat.SAME && format == Format.JPG && sourceType in HEIC_TYPES + AVIF_TYPE) {
+            val name = if (sourceType == AVIF_TYPE) "AVIF" else "HEIC"
+            notes.add("This phone can’t write $name pictures, so they were saved as JPG.")
+        }
         var bitmap = fitted(decoded, targetWidth, targetHeight, format)
         try {
             val most = (wanted.atMost.toIntOrNull() ?: 0) * 1024
@@ -467,6 +494,7 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                     else -> data
                 }
             }
+            if (least > 0 && data.size < least) notes.add("Only JPG and PNG files can be grown to a size.")
             return Made(data, format, bitmap.width, bitmap.height, notes)
         } finally {
             bitmap.recycle()
@@ -477,6 +505,8 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         NewFormat.JPG -> Format.JPG
         NewFormat.PNG -> Format.PNG
         NewFormat.WEBP -> Format.WEBP
+        NewFormat.HEIC -> Format.HEIC
+        NewFormat.AVIF -> Format.AVIF
         NewFormat.GIF -> Format.GIF
         NewFormat.BMP -> Format.BMP
         NewFormat.TIFF -> Format.TIFF
@@ -484,6 +514,10 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         NewFormat.SAME -> when (sourceType) {
             "image/png" -> Format.PNG
             "image/webp" -> Format.WEBP
+            in HEIC_TYPES ->
+                if (ModernPictures.canWrite(context, ModernPictures.Kind.HEIC)) Format.HEIC else Format.JPG
+            AVIF_TYPE ->
+                if (ModernPictures.canWrite(context, ModernPictures.Kind.AVIF)) Format.AVIF else Format.JPG
             "image/gif" -> Format.GIF
             "image/bmp", "image/x-ms-bmp" -> Format.BMP
             "image/x-icon", "image/vnd.microsoft.icon" -> Format.ICO
@@ -520,6 +554,8 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
             Format.BMP -> return PictureFormats.bmp(pixelsOf(bitmap), bitmap.width, bitmap.height)
             Format.TIFF -> return PictureFormats.tiff(pixelsOf(bitmap), bitmap.width, bitmap.height)
             Format.ICO -> return PictureFormats.ico(encode(bitmap, Format.PNG, quality), bitmap.width, bitmap.height)
+            Format.HEIC -> return ModernPictures.write(context, ModernPictures.Kind.HEIC, bitmap, quality)
+            Format.AVIF -> return ModernPictures.write(context, ModernPictures.Kind.AVIF, bitmap, quality)
             Format.JPG -> Bitmap.CompressFormat.JPEG
             Format.PNG -> Bitmap.CompressFormat.PNG
             Format.WEBP -> if (Build.VERSION.SDK_INT >= 30) {
@@ -547,5 +583,7 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
         const val SAMPLE = 3
         const val SETTLE_MILLIS = 400L
         const val LOWEST_QUALITY = 20
+        const val AVIF_TYPE = "image/avif"
+        val HEIC_TYPES = listOf("image/heic", "image/heif")
     }
 }

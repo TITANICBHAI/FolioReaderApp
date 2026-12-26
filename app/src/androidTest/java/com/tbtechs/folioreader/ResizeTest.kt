@@ -5,10 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.data.SettingsStore
 import com.tbtechs.folioreader.tools.Estimate
+import com.tbtechs.folioreader.tools.ModernPictures
 import com.tbtechs.folioreader.tools.NewFormat
 import com.tbtechs.folioreader.tools.NewSize
 import com.tbtechs.folioreader.tools.ResizeModel
@@ -24,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.abs
 
 /** The picture tool on a real phone: every format, and the size it promises before saving. */
 @RunWith(AndroidJUnit4::class)
@@ -95,6 +98,33 @@ class ResizeTest {
                 assertTrue("$format is red on the left", Color.red(bitmap.getPixel(10, 10)) > 200)
                 assertTrue("$format is blue on the right", Color.blue(bitmap.getPixel(wide - 10, 10)) > 200)
             }
+        }
+    }
+
+    @Test
+    fun heicAndAvifAreWrittenWhereThePhoneCan() {
+        // The emulators have these encoders, so a failure here means the writing is broken.
+        assertTrue("HEIC", ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
+        if (Build.VERSION.SDK_INT >= 34) assertTrue("AVIF", ModernPictures.canWrite(context, ModernPictures.Kind.AVIF))
+        for (format in listOf(NewFormat.HEIC, NewFormat.AVIF)) {
+            if (!ModernPictures.canWrite(context, format.needsEncoder!!)) continue
+            // Odd sides, and more than one encoder tile in each direction.
+            val model = loaded()
+            onMain {
+                model.change {
+                    it.copy(format = format, size = NewSize.PIXELS, keepShape = false, width = "1101", height = "601")
+                }
+            }
+            val promised = estimateOf(model)
+            val result = saved(model, "resize-${format.name}")
+            assertTrue("${result.name} for $format", result.name.endsWith(".${format.name.lowercase()}"))
+            val data = bytes(result)
+            // Encoders need not give the very same bytes twice.
+            assertTrue("$format: ${promised.bytes} then ${data.size}", abs(promised.bytes - data.size) <= data.size / 10)
+            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)!!
+            assertEquals("$format", 1101 to 601, bitmap.width to bitmap.height)
+            assertTrue("$format is red on the left", Color.red(bitmap.getPixel(10, 10)) > 200)
+            assertTrue("$format is blue on the right", Color.blue(bitmap.getPixel(1090, 590)) > 200)
         }
     }
 
