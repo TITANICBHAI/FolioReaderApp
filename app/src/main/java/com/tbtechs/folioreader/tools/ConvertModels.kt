@@ -4,25 +4,33 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import com.tbtechs.folioreader.data.describeFile
 import com.tbtechs.folioreader.doc.DocKind
 import com.tbtechs.folioreader.doc.Document
 import com.tbtechs.folioreader.doc.DocumentOpener
 import com.tbtechs.folioreader.doc.OpenResult
+import com.tbtechs.folioreader.doc.TextDocument
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
 import com.tbtechs.folioreader.engine.PdfTools
 import com.tbtechs.folioreader.reader.drawPdf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private const val NO_COPYING = "Its owner doesn’t allow copying from this PDF."
+internal const val NO_COPYING = "Its owner doesn’t allow copying from this PDF."
 
 /** Saves a copy of a password protected PDF that opens without one. */
 class UnlockModel(application: Application) : OneFileModel(application) {
@@ -94,7 +102,7 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
         DocumentOpener.openPdf(context, chosen.uri, chosen.name, chosen.password).use { file ->
             for (at in tried) {
                 check()
-                val (bitmap, _) = picture(file, pages[at], wanted.dpi)
+                val (bitmap, _) = renderPage(file, pages[at], wanted.dpi)
                 try {
                     val out = java.io.ByteArrayOutputStream()
                     bitmap.compress(compressFormat(wanted.format), wanted.quality, out)
@@ -114,26 +122,6 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
         PictureFormat.PNG -> Bitmap.CompressFormat.PNG
     }
 
-    /** A page drawn at [dpi] dots per inch, and whether it had to be made smaller to fit in memory. */
-    private fun picture(file: PdfFile, page: Int, dpi: Int): Pair<Bitmap, Boolean> {
-        var width = file.width(page) * dpi / 72f
-        var height = file.height(page) * dpi / 72f
-        var reduced = false
-        val pixels = width * height
-        if (pixels > MAX_PIXELS) {
-            val scale = sqrt(MAX_PIXELS / pixels)
-            width *= scale
-            height *= scale
-            reduced = true
-        }
-        val bitmap = Bitmap.createBitmap(
-            width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
-        )
-        bitmap.eraseColor(Color.WHITE)
-        PdfException.check(file.render(page, bitmap, 0, 0, bitmap.width, bitmap.height))
-        return bitmap to reduced
-    }
-
     override fun refusal(file: PdfFile): String? = if (file.canCopy) null else NO_COPYING
 
     fun save(name: String) {
@@ -149,7 +137,7 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
                     for ((index, page) in pages.withIndex()) {
                         progress.stopIfCancelled()
                         progress.report(index, pages.size)
-                        val (bitmap, smaller) = picture(file, page, wanted.dpi)
+                        val (bitmap, smaller) = renderPage(file, page, wanted.dpi)
                         if (smaller) reduced = true
                         try {
                             val fileName = if (folder == null) name else "$name page ${page + 1}"
@@ -179,10 +167,28 @@ class PagePicturesModel(application: Application) : OneFileModel(application) {
             }
         }
     }
+}
 
-    private companion object {
-        const val MAX_PIXELS = 20_000_000f
+private const val MAX_PAGE_PIXELS = 20_000_000f
+
+/** A page drawn at [dpi] dots per inch, and whether it had to be made smaller to fit in memory. */
+internal fun renderPage(file: PdfFile, page: Int, dpi: Int): Pair<Bitmap, Boolean> {
+    var width = file.width(page) * dpi / 72f
+    var height = file.height(page) * dpi / 72f
+    var reduced = false
+    val pixels = width * height
+    if (pixels > MAX_PAGE_PIXELS) {
+        val scale = sqrt(MAX_PAGE_PIXELS / pixels)
+        width *= scale
+        height *= scale
+        reduced = true
     }
+    val bitmap = Bitmap.createBitmap(
+        width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888,
+    )
+    bitmap.eraseColor(Color.WHITE)
+    PdfException.check(file.render(page, bitmap, 0, 0, bitmap.width, bitmap.height))
+    return bitmap to reduced
 }
 
 /** Saves the words of a PDF as a text file. */
@@ -270,6 +276,71 @@ class ToPdfModel(application: Application) : OneFileModel(application) {
         }
     }
 
+    private val typedState = MutableStateFlow("")
+
+    /** Text typed or pasted into the app, to be made into a PDF. */
+    val typed: StateFlow<String> get() = typedState
+
+    fun type(text: String) {
+        typedState.value = text.take(MAX_TYPED)
+    }
+
+    override fun forget() {
+        typedState.value = ""
+    }
+
+    /** About how large the typed text would be as a PDF. */
+    val typedEstimate: StateFlow<Estimate> = MutableStateFlow<Estimate>(Estimate.None).also { state ->
+        viewModelScope.launch {
+            typedState.collectLatest { text ->
+                if (text.isBlank()) {
+                    state.value = Estimate.None
+                    return@collectLatest
+                }
+                delay(600)
+                state.value = withContext(Dispatchers.IO) {
+                    try {
+                        val counter = CountingStream()
+                        withTyped(text, "typed-estimate") { document ->
+                            drawPdf(document, counter, stopped = { !isActive })
+                            Estimate.Size(counter.count, false, 0, 0, listOf(countOf(document.pageCount, "page")))
+                        }
+                    } catch (e: IOException) {
+                        Estimate.None
+                    } catch (e: OutOfMemoryError) {
+                        Estimate.None
+                    }
+                }
+            }
+        }
+    }
+
+    private fun <T> withTyped(text: String, folderName: String, use: (Document) -> T): T =
+        withWorkFolder(folderName) { folder ->
+            val file = File(folder, "typed.txt")
+            file.writeText(text, Charsets.UTF_8)
+            TextDocument.open(file).use(use)
+        }
+
+    fun convertTyped(fileName: String) {
+        val text = typedState.value
+        if (text.isBlank()) return
+        startWork { progress ->
+            withTyped(text, "typed") { document ->
+                val pdf = File(context.cacheDir, "typed.pdf")
+                try {
+                    pdf.outputStream().use { out ->
+                        drawPdf(document, out, stopped = { progress.cancelled }, progress = progress::report)
+                    }
+                    progress.stopIfCancelled()
+                    Work.Done(publish(pdf, fileName), document.notice)
+                } finally {
+                    pdf.delete()
+                }
+            }
+        }
+    }
+
     fun convert(fileName: String) {
         start { chosen, progress ->
             when (val result = DocumentOpener.open(context, chosen.uri, chosen.name)) {
@@ -289,8 +360,11 @@ class ToPdfModel(application: Application) : OneFileModel(application) {
         }
     }
 
-    private companion object {
-        const val ALREADY_PDF = "This file is already a PDF."
+    companion object {
+        private const val ALREADY_PDF = "This file is already a PDF."
+
+        /** About a hundred pages; a longer text is better chosen as a file. */
+        const val MAX_TYPED = 300_000
     }
 }
 

@@ -159,6 +159,11 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
     /** Runs [task] on the chosen file in the background; what it returns, or how it failed, is shown. */
     protected fun start(task: (Picked.Ready, Progress) -> Work) {
         val chosen = sourceState.value as? Picked.Ready ?: return
+        startWork { progress -> task(chosen, progress) }
+    }
+
+    /** Like [start], for work that needs no chosen file. */
+    protected fun startWork(task: (Progress) -> Work) {
         if (workState.value is Work.Running) return
         workState.value = Work.Running(0, 0)
         job = viewModelScope.launch {
@@ -166,7 +171,7 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
                 workState.value = withContext(Dispatchers.IO) {
                     val progress = Progress(this, workState)
                     try {
-                        val result = task(chosen, progress)
+                        val result = task(progress)
                         progress.stopIfCancelled()
                         result
                     } catch (e: IOException) {

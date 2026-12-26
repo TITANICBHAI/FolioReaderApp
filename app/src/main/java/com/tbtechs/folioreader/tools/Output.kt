@@ -12,6 +12,8 @@ import java.io.IOException
 
 const val PDF_TYPE = "application/pdf"
 const val TEXT_TYPE = "text/plain"
+const val DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const val PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 private fun extensionFor(type: String) = when (type) {
     "image/jpeg" -> "jpg"
@@ -22,7 +24,8 @@ private fun extensionFor(type: String) = when (type) {
     "image/tiff" -> "tif"
     "image/x-icon" -> "ico"
     TEXT_TYPE -> "txt"
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+    DOCX_TYPE -> "docx"
+    PPTX_TYPE -> "pptx"
     "application/vnd.openxmlformats-officedocument.presentationml.slideshow" -> "ppsx"
     "application/vnd.openxmlformats-officedocument.presentationml.template" -> "potx"
     "application/vnd.ms-powerpoint.presentation.macroEnabled.12" -> "pptm"

@@ -8,11 +8,15 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.doc.DocKind
 import com.tbtechs.folioreader.doc.DocumentOpener
+import com.tbtechs.folioreader.doc.OpenResult
 import com.tbtechs.folioreader.engine.PdfFile
 import com.tbtechs.folioreader.tools.Estimate
 import com.tbtechs.folioreader.tools.OneFileModel
 import com.tbtechs.folioreader.tools.PagePicturesModel
+import com.tbtechs.folioreader.tools.PdfToSlidesModel
+import com.tbtechs.folioreader.tools.PdfToWordModel
 import com.tbtechs.folioreader.tools.PdfTextModel
 import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.PictureFormat
@@ -20,6 +24,7 @@ import com.tbtechs.folioreader.tools.SavedPdf
 import com.tbtechs.folioreader.tools.ToPdfModel
 import com.tbtechs.folioreader.tools.UnlockModel
 import com.tbtechs.folioreader.tools.Work
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -30,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.abs
 
 /** The tools that turn one file into another, run the way their screens run them. */
 @RunWith(AndroidJUnit4::class)
@@ -98,6 +104,54 @@ class ConvertTest {
             "promised ${promised.bytes}, made ${saved.size}",
             kotlin.math.abs(promised.bytes - saved.size) <= 16,
         )
+    }
+
+    @Test
+    fun aPdfBecomesAWordFileAndAPresentationThatOpen() {
+        val pages = ParcelFileDescriptor.open(asset("basic.pdf"), ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfFile.open(descriptor).use { it.pageCount }
+        }
+        for ((model, kind) in listOf(PdfToWordModel(application) to DocKind.WORD, PdfToSlidesModel(application) to DocKind.SLIDES)) {
+            assertTrue(picked(model, asset("basic.pdf")) is Picked.Ready)
+            for (editable in listOf(false, true)) {
+                model.change { it.copy(editable = editable) }
+                model.dismissWork()
+                val promised = runBlocking {
+                    // Long enough for the estimate of the choice before this one to have been replaced.
+                    delay(1_500)
+                    withTimeout(90_000) { model.estimate.first { it is Estimate.Size } } as Estimate.Size
+                }
+                model.convert("convert-office-$kind-$editable")
+                val saved = done(finished(model))
+                // With no more pages than are tried out, the estimate is the real thing.
+                if (pages <= 3) {
+                    assertTrue("$kind: promised ${promised.bytes}, made ${saved.size}", abs(promised.bytes - saved.size) <= 64)
+                }
+                val opened = DocumentOpener.open(application, saved.uri, saved.name)
+                assertTrue("$kind $editable: $opened", opened is OpenResult.Success)
+                (opened as OpenResult.Success).document.use { document ->
+                    assertEquals(kind, document.kind)
+                    assertEquals(pages, document.pageCount)
+                    val words = (0 until document.pageCount).joinToString(" ") { document.textPage(it)?.text.orEmpty() }
+                    // Text can only be read from the editable kind; the other is pictures.
+                    assertEquals("$kind $editable: $words", editable, words.isNotBlank())
+                }
+                model.dismissWork()
+            }
+        }
+    }
+
+    @Test
+    fun typedTextBecomesAPdf() {
+        val model = ToPdfModel(application)
+        model.type("Typed in the app.\nOn two lines.")
+        assertTrue(estimate(model.typedEstimate).bytes > 500)
+        model.convertTyped("convert-typed")
+        val saved = done(finished(model))
+        withSaved(saved) { pdf ->
+            assertEquals(1, pdf.pageCount)
+            assertTrue(pdf.textPage(0)!!.text.contains("Typed in the app."))
+        }
     }
 
     @Test

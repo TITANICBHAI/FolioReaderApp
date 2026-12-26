@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -84,22 +87,30 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Get a copy of your PDF that opens without one.",
             ) { onOpen(Tool.UNLOCK) }
             Heading("Convert")
-            ToolCard(
-                R.drawable.ic_images, "Pictures to PDF",
-                "Make a PDF from photos, screenshots or scans.",
-            ) { onOpen(Tool.PICTURES) }
-            ToolCard(
-                R.drawable.ic_slides, "Documents to PDF",
-                "Make a PDF from a Word, PowerPoint or text file.",
-            ) { onOpen(Tool.TO_PDF) }
-            ToolCard(
-                R.drawable.ic_image, "PDF to pictures",
-                "Save pages as JPG or PNG pictures.",
-            ) { onOpen(Tool.PDF_TO_PICTURES) }
-            ToolCard(
-                R.drawable.ic_text, "PDF to text",
-                "Save the words of a PDF as a text file.",
-            ) { onOpen(Tool.PDF_TO_TEXT) }
+            PairCard(
+                R.drawable.ic_text, "PDF ⇄ Word",
+                "Turn a PDF into a Word file, or a Word file into a PDF.",
+                "PDF to Word", { onOpen(Tool.PDF_TO_WORD) },
+                "Word to PDF", { onOpen(Tool.WORD_TO_PDF) },
+            )
+            PairCard(
+                R.drawable.ic_slides, "PDF ⇄ PowerPoint",
+                "Turn a PDF into slides, or slides into a PDF.",
+                "PDF to PowerPoint", { onOpen(Tool.PDF_TO_SLIDES) },
+                "PowerPoint to PDF", { onOpen(Tool.SLIDES_TO_PDF) },
+            )
+            PairCard(
+                R.drawable.ic_images, "PDF ⇄ Pictures",
+                "Save pages as pictures, or make a PDF from photos and scans.",
+                "PDF to pictures", { onOpen(Tool.PDF_TO_PICTURES) },
+                "Pictures to PDF", { onOpen(Tool.PICTURES) },
+            )
+            PairCard(
+                R.drawable.ic_text, "PDF ⇄ Text",
+                "Take the words out of a PDF, or make a PDF from a text file or text you paste.",
+                "PDF to text", { onOpen(Tool.PDF_TO_TEXT) },
+                "Text to PDF", { onOpen(Tool.TEXT_TO_PDF) },
+            )
             ToolCard(
                 R.drawable.ic_image, "Convert and resize pictures",
                 "Any common format, smaller or larger, to the size a form asks for.",
@@ -130,16 +141,44 @@ private fun ToolCard(@DrawableRes icon: Int, title: String, body: String, onClic
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CardLabel(icon, title, body, Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun CardLabel(@DrawableRes icon: Int, title: String, body: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A conversion and its way back: one card with a button for each direction. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PairCard(
+    @DrawableRes icon: Int,
+    title: String,
+    body: String,
+    there: String,
+    onThere: () -> Unit,
+    back: String,
+    onBack: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardLabel(icon, title, body)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onThere) { Text(there) }
+                OutlinedButton(onClick = onBack) { Text(back) }
             }
         }
     }
@@ -170,6 +209,10 @@ fun ToolHost(
         Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
         Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], onBack)
         Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], onBack)
-        Tool.TO_PDF -> ToPdfScreen(models[ToPdfModel::class.java], onBack)
+        Tool.PDF_TO_WORD -> PdfToWordScreen(models[PdfToWordModel::class.java], onBack)
+        Tool.PDF_TO_SLIDES -> PdfToSlidesScreen(models[PdfToSlidesModel::class.java], onBack)
+        Tool.WORD_TO_PDF -> WordToPdfScreen(models[ToPdfModel::class.java], onBack)
+        Tool.SLIDES_TO_PDF -> SlidesToPdfScreen(models[ToPdfModel::class.java], onBack)
+        Tool.TEXT_TO_PDF -> TextToPdfScreen(models[ToPdfModel::class.java], onBack)
     }
 }

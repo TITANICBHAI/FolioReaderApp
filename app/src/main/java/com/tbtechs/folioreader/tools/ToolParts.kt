@@ -48,7 +48,7 @@ import java.io.IOException
 
 enum class Tool {
     MERGE, ORGANIZE, SPLIT, PICTURES, RESIZE, COMPRESS, COMPRESS_SLIDES, PROTECT, UNLOCK, SIGN, NUMBERS, WATERMARK,
-    PDF_TO_PICTURES, PDF_TO_TEXT, TO_PDF,
+    PDF_TO_PICTURES, PDF_TO_TEXT, PDF_TO_WORD, PDF_TO_SLIDES, WORD_TO_PDF, SLIDES_TO_PDF, TEXT_TO_PDF,
 }
 
 fun countOf(count: Int, one: String, many: String = one + "s") = if (count == 1) "1 $one" else "$count $many"
