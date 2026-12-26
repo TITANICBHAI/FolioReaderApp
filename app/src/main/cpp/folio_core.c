@@ -716,6 +716,19 @@ int folio_merge(folio_doc **docs, int count, int out_fd) {
     return result;
 }
 
+int folio_append(folio_doc *d, folio_doc *more, int out_fd) {
+    release_pages(d);
+    if (more->form) {
+        flatten_forms(more);
+    } else {
+        release_pages(more);
+    }
+    if (!FPDF_ImportPagesByIndex(d->doc, more->doc, NULL, 0, FPDF_GetPageCount(d->doc))) {
+        return FOLIO_ERR_FORMAT;
+    }
+    return save_with(d->doc, out_fd, FPDF_NO_INCREMENTAL | FPDF_REMOVE_SECURITY);
+}
+
 static int turn_page(FPDF_DOCUMENT doc, int index, int turns) {
     if ((turns & 3) == 0) return 1;
     FPDF_PAGE page = FPDF_LoadPage(doc, index);

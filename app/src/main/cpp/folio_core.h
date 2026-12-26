@@ -85,6 +85,12 @@ int folio_form_type(folio_doc *doc);
 int folio_merge(folio_doc **docs, int count, int out_fd);
 
 /*
+ * Adds the pages of more after those of doc and writes the result without any password. doc's own
+ * bookmarks and forms survive. Both documents are changed in memory.
+ */
+int folio_append(folio_doc *doc, folio_doc *more, int out_fd);
+
+/*
  * Writes the pages listed in order (original indices), each turned by
  * turns[i] quarter turns clockwise. force_new always builds a fresh document,
  * which also drops encryption.

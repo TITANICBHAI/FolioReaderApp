@@ -180,6 +180,47 @@ class ToolsTest {
     }
 
     @Test
+    fun organizeAddsPagesFromAPdfAPictureAndBlank() = runBlocking {
+        val source = makePdf("two.pdf", listOf(200, 210))
+        val other = makePdf("other.pdf", listOf(250, 260))
+        val picture = File(folder, "picture.png")
+        val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.RED)
+        picture.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val model = OrganizeModel(application)
+        model.choose(source)
+        model.state.await { it.stage == Stage.Editing }
+        suspend fun added(count: Int) = model.state.await { !it.adding && it.pages.size == count }
+
+        // After the selected page.
+        model.toggle(0)
+        model.addPdf(other)
+        added(4)
+        assertEquals(listOf(0, 2, 3, 1), model.state.value.pages.map { it.source })
+        // The added pages are the ones selected now, so the next goes after them.
+        model.addBlank()
+        added(5)
+        model.selectNone()
+        model.addPicture(Uri.fromFile(picture))
+        added(6)
+
+        model.save("Folio insert test", onlySelected = false)
+        val all = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        // The blank page is as large as the one before it; the square picture's page is as long as A4.
+        assertEquals(listOf(200, 250, 260, 260, 210, 842), widths(all))
+        model.dismissWork()
+
+        // Undoing everything that was added leaves the file as it was.
+        model.undo()
+        model.undo()
+        model.undo()
+        assertEquals(listOf(0, 1), model.state.value.pages.map { it.source })
+        model.save("Folio insert undone", onlySelected = false)
+        assertEquals(listOf(200, 210), widths(saved(model.work.await { it is Work.Done || it is Work.Failed })))
+        model.reset()
+    }
+
+    @Test
     fun organizeAsksForAPasswordAndTakesIt() = runBlocking {
         val encrypted = File(folder, "locked.pdf")
         InstrumentationRegistry.getInstrumentation().context.assets.open("encrypted.pdf").use { input ->

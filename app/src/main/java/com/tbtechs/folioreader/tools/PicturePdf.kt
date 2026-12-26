@@ -42,7 +42,8 @@ object PicturePdf {
         context: Context,
         pictures: List<Picture>,
         options: ImageOptions,
-        output: PendingPdf,
+        /** Opens the file the PDF goes into, once it is known that there is something to write. */
+        output: () -> ParcelFileDescriptor,
         budget: Long,
         shouldStop: () -> Boolean,
         onProgress: (done: Int) -> Unit,
@@ -88,7 +89,7 @@ object PicturePdf {
                     onProgress(index + 1)
                 }
                 if (pdf.pageCount == 0) throw IOException("None of these pictures could be read.")
-                output.openForWriting().use { pdf.save(it) }
+                output().use { pdf.save(it) }
                 ConversionReport(pdf.pageCount, skipped)
             }
         } finally {

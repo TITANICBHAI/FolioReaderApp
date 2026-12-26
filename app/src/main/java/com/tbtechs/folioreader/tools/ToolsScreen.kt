@@ -51,7 +51,7 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             ) { onOpen(Tool.MERGE) }
             ToolCard(
                 R.drawable.ic_pages, "Organize pages",
-                "Turn, delete and reorder pages, or keep only some of them.",
+                "Add, turn, delete and reorder pages, or keep only some of them.",
             ) { onOpen(Tool.ORGANIZE) }
             ToolCard(
                 R.drawable.ic_split, "Split PDF",

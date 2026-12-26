@@ -159,7 +159,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
                     }
                     try {
                         val report = PicturePdf.convert(
-                            context, list, chosen, output, memoryBudget(context),
+                            context, list, chosen, output::openForWriting, memoryBudget(context),
                             shouldStop = { !isActive },
                             onProgress = { done -> workState.value = Work.Running(done, list.size) },
                         )

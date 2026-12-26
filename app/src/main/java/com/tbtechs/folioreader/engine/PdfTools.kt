@@ -14,6 +14,16 @@ object PdfTools {
     }
 
     /**
+     * Writes [source] with the pages of [more] after its own, without a password. Bookmarks and forms of
+     * [source] stay. Neither may be used for reading afterwards.
+     */
+    fun append(source: PdfFile, more: PdfFile, output: ParcelFileDescriptor) {
+        Pdfium.lock.withLock {
+            PdfException.check(PdfNative.append(source.requireHandle(), more.requireHandle(), output.fd))
+        }
+    }
+
+    /**
      * Writes a copy of [source] with no password or restrictions, laid out plainly enough for the pdfkit
      * package to rewrite. The source must have been opened with its password if it has one.
      */

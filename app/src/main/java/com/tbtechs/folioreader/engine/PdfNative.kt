@@ -31,6 +31,7 @@ internal object PdfNative {
     external fun securityRevision(handle: Long): Int
     external fun formType(handle: Long): Int
     external fun merge(handles: LongArray, outFd: Int): Int
+    external fun append(handle: Long, more: Long, outFd: Int): Int
     external fun organize(handle: Long, order: IntArray, turns: IntArray, forceNew: Boolean, outFd: Int): Int
     external fun addJpegPage(handle: Long, jpegFd: Int, pageWidth: Float, pageHeight: Float, matrix: DoubleArray): Int
     external fun save(handle: Long, outFd: Int): Int
