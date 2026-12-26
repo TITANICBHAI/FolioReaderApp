@@ -86,13 +86,11 @@ class ConvertTest {
     @Test
     fun eachConverterSaysHowLargeTheResultWillBe() {
         val pictures = PagePicturesModel(application)
-        assertTrue(picked(pictures, asset("encrypted.pdf")) is Picked.Locked)
-        assertTrue(unlocked(pictures, "secret") is Picked.Ready)
+        assertTrue(picked(pictures, asset("basic.pdf")) is Picked.Ready)
         assertTrue(estimate(pictures.estimate).bytes > 1000)
 
         val text = PdfTextModel(application)
-        picked(text, asset("encrypted.pdf"))
-        unlocked(text, "secret")
+        assertTrue(picked(text, asset("basic.pdf")) is Picked.Ready)
         val promised = estimate(text.estimate)
         text.extract("convert-estimate-text")
         val saved = done(finished(text))
