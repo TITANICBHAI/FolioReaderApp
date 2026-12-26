@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.util.Log
 import androidx.heifwriter.AvifWriter
 import androidx.heifwriter.HeifWriter
 import java.io.File
@@ -29,8 +30,10 @@ object ModernPictures {
             back != null && back.width == SAMPLE_WIDTH && back.height == SAMPLE_HEIGHT &&
                 Color.red(back.getPixel(SAMPLE_WIDTH / 2, SAMPLE_HEIGHT / 2)) > 150
         } catch (e: IOException) {
+            Log.i(TAG, "No ${kind.label} on this phone", e)
             false
         } catch (e: RuntimeException) {
+            Log.i(TAG, "No ${kind.label} on this phone", e)
             false
         } catch (e: LinkageError) {
             // An older Android without something the encoder needs.
@@ -74,6 +77,7 @@ object ModernPictures {
         }
     }
 
+    private const val TAG = "FolioPictures"
     private const val SAMPLE_WIDTH = 320
     private const val SAMPLE_HEIGHT = 240
     private const val TIMEOUT_MILLIS = 30_000L

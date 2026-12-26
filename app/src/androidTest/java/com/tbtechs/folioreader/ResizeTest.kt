@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -101,11 +102,33 @@ class ResizeTest {
         }
     }
 
+    /** What happens when each kind is tried, and which encoders there are: for reading a failed build. */
+    private fun encoderReport(): String = buildString {
+        for (kind in ModernPictures.Kind.entries) {
+            val bitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.RED)
+            try {
+                val data = ModernPictures.write(context, kind, bitmap, 90)
+                val back = BitmapFactory.decodeByteArray(data, 0, data.size)
+                append("$kind wrote ${data.size} bytes, read back ${back?.width}x${back?.height}")
+                append(" ${back?.getPixel(160, 120)?.let(Integer::toHexString)}\n")
+            } catch (e: Throwable) {
+                append("$kind failed: ${(e.cause ?: e).stackTraceToString().take(1500)}\n")
+            }
+        }
+        for (codec in MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos) {
+            val types = codec.supportedTypes.filter { "hevc" in it || "av01" in it || "heic" in it }
+            if (codec.isEncoder && types.isNotEmpty()) append("encoder ${codec.name} $types\n")
+        }
+    }
+
     @Test
     fun heicAndAvifAreWrittenWhereThePhoneCan() {
         // The emulators have these encoders, so a failure here means the writing is broken.
-        assertTrue("HEIC", ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
-        if (Build.VERSION.SDK_INT >= 34) assertTrue("AVIF", ModernPictures.canWrite(context, ModernPictures.Kind.AVIF))
+        assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
+        if (Build.VERSION.SDK_INT >= 34) {
+            assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.AVIF))
+        }
         for (format in listOf(NewFormat.HEIC, NewFormat.AVIF)) {
             if (!ModernPictures.canWrite(context, format.needsEncoder!!)) continue
             // Odd sides, and more than one encoder tile in each direction.
