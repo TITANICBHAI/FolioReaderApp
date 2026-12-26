@@ -49,7 +49,9 @@ class CanvasPage(val width: Float, val height: Float, var background: Int = Colo
         val text = StringBuilder()
         val boxes = FloatList()
         for (block in blocks) block.collect(text, boxes)
-        return TextPage(text.toString(), boxes.toArray())
+        // Inline pictures stand in the laid-out text as object characters, which are not words to search,
+        // copy or read aloud. A space keeps every letter in step with its box.
+        return TextPage(text.toString().replace('\uFFFC', ' '), boxes.toArray())
     }
 }
 
