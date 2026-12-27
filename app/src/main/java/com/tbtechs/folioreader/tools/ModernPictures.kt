@@ -62,8 +62,13 @@ object ModernPictures {
                         it.stop(TIMEOUT_MILLIS)
                     }
             }
-            if (file.length() == 0L) throw IOException("This phone couldn’t write the picture as ${kind.label}.")
-            return file.readBytes()
+            val data = file.readBytes()
+            // Some phones write a file that nothing can open. Reading a small version of it back finds that out
+            // here, and not after it has been saved.
+            val back = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = 8 })
+                ?: throw IOException("This phone couldn’t write the picture as ${kind.label}.")
+            back.recycle()
+            return data
         } catch (e: IOException) {
             throw e
         } catch (e: InterruptedException) {

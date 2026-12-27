@@ -9,7 +9,6 @@ import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.heifwriter.HeifWriter
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.data.SettingsStore
@@ -137,32 +136,6 @@ class ResizeTest {
         }
     }
 
-    /** Which sizes and settings give a HEIC that reads back: for finding out why one doesn't. */
-    private fun sizeReport(broken: ByteArray): String = buildString {
-        val sizes = listOf(512 to 512, 513 to 513, 640 to 480, 1024 to 1024, 1100 to 600, 1101 to 601)
-        for ((w, h) in sizes) for (grid in listOf(true, false)) {
-            val file = File(context.cacheDir, "report.heic")
-            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(Color.RED)
-            try {
-                HeifWriter.Builder(file.path, w, h, HeifWriter.INPUT_MODE_BITMAP)
-                    .setQuality(90).setMaxImages(1).setGridEnabled(grid).build().use {
-                        it.start()
-                        it.addBitmap(bitmap)
-                        it.stop(30_000)
-                    }
-                val data = file.readBytes()
-                val back = BitmapFactory.decodeByteArray(data, 0, data.size)
-                append("SIZE ${w}x$h grid=$grid: ${data.size} bytes, read ${back?.width}x${back?.height}\n")
-            } catch (e: Exception) {
-                append("SIZE ${w}x$h grid=$grid: $e\n")
-            } finally {
-                file.delete()
-            }
-        }
-        append("HEX ").append(broken.joinToString("") { "%02x".format(it) }.take(12_000))
-    }
-
     @Test
     fun heicAndAvifAreWrittenWhereThePhoneCan() {
         // Where the phone has the encoder, a failure here means the writing is broken. Android 10's emulator has none.
@@ -177,7 +150,7 @@ class ResizeTest {
             val offered = ModernPictures.canWrite(context, format.needsEncoder!!)
             Log.i("FolioRender", "INFO $format offered on API ${Build.VERSION.SDK_INT}: $offered")
             if (!offered) continue
-            // Odd sides, and more than one encoder tile in each direction.
+            // Odd sides, which have to be trimmed, and more than one encoder tile in each direction.
             val model = loaded()
             onMain {
                 model.change {
@@ -191,9 +164,10 @@ class ResizeTest {
             // Encoders need not give the very same bytes twice.
             assertTrue("$format: ${promised.bytes} then ${data.size}", abs(promised.bytes - data.size) <= data.size / 10)
             val read = BitmapFactory.decodeByteArray(data, 0, data.size)
-            assertTrue("$format of ${data.size} bytes can't be read. ${if (read == null) sizeReport(data) else ""}", read != null)
+            assertTrue("$format of ${data.size} bytes can't be read", read != null)
             val bitmap = read!!
-            assertEquals("$format", 1101 to 601, bitmap.width to bitmap.height)
+            assertEquals("$format", 1100 to 600, bitmap.width to bitmap.height)
+            assertEquals("$format", 1100 to 600, promised.width to promised.height)
             assertTrue("$format is red on the left", Color.red(bitmap.getPixel(10, 10)) > 200)
             assertTrue("$format is blue on the right", Color.blue(bitmap.getPixel(1090, 590)) > 200)
         }

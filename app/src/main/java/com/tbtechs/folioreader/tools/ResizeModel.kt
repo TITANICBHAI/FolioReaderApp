@@ -436,6 +436,11 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 targetHeight = (targetHeight * scale).roundToInt().coerceAtLeast(1)
                 notes.add("An icon can be at most $ICON_SIDE pixels on a side.")
             }
+            if (format.needsEvenSides && (targetWidth % 2 != 0 || targetHeight % 2 != 0)) {
+                targetWidth = even(targetWidth)
+                targetHeight = even(targetHeight)
+                notes.add("HEIC and AVIF need even numbers of pixels, so an odd side lost one pixel.")
+            }
             // Read it just large enough to cover the new shape; any spare edge is cut off afterwards.
             val cover = max(targetWidth.toDouble() / width, targetHeight.toDouble() / height)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -472,12 +477,13 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
                 }
                 val smallest = encode(bitmap, format, if (format.lossy) lowest else wanted.quality)
                 val scale = (sqrt(most.toDouble() / smallest.size) * 0.95).coerceIn(0.2, 0.9)
-                val next = Bitmap.createScaledBitmap(
-                    bitmap,
-                    (bitmap.width * scale).toInt().coerceAtLeast(1),
-                    (bitmap.height * scale).toInt().coerceAtLeast(1),
-                    true,
-                )
+                var nextWidth = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                var nextHeight = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                if (format.needsEvenSides) {
+                    nextWidth = even(nextWidth)
+                    nextHeight = even(nextHeight)
+                }
+                val next = Bitmap.createScaledBitmap(bitmap, nextWidth, nextHeight, true)
                 bitmap.recycle()
                 bitmap = next
                 data = encode(bitmap, format, wanted.quality)
@@ -500,6 +506,11 @@ class ResizeModel(application: Application) : AndroidViewModel(application) {
             bitmap.recycle()
         }
     }
+
+    /** HEIC and AVIF keep colour for pairs of pixels. An odd side makes a file that newer Android won't open. */
+    private val Format.needsEvenSides: Boolean get() = this == Format.HEIC || this == Format.AVIF
+
+    private fun even(side: Int) = maxOf(2, side - side % 2)
 
     private fun formatFor(wanted: ResizeChoice, sourceType: String): Format = when (wanted.format) {
         NewFormat.JPG -> Format.JPG
