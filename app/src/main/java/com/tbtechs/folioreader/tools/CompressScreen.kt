@@ -30,6 +30,7 @@ private val TEXT = OneFileText(
         "Text stays sharp and searchable, and your original file is not touched.",
     action = "Compress",
     running = "Compressing",
+    ends = Ends("PDF", R.drawable.ic_pdf, "Smaller copy", R.drawable.ic_compress),
 )
 
 @Composable
@@ -38,7 +39,7 @@ fun CompressScreen(model: CompressModel, onBack: () -> Unit) {
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
         model, TEXT, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
-        canRun = { choice.ready }, estimate = estimate, compareSizes = true,
+        canRun = { choice.ready }, estimate = estimate, compareSizes = true, looksSame = true,
     ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(Strength.entries.map { it to it.label }, choice.strength) { strength ->
@@ -79,6 +80,7 @@ private val SLIDES = OneFileText(
         "application/vnd.openxmlformats-officedocument.presentationml.template",
         "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
     ),
+    ends = Ends("PowerPoint", R.drawable.ic_slides, "Smaller copy", R.drawable.ic_compress),
 )
 
 private val WORD = OneFileText(
@@ -95,6 +97,7 @@ private val WORD = OneFileText(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
         "application/vnd.ms-word.document.macroEnabled.12",
     ),
+    ends = Ends("Word", R.drawable.ic_doc, "Smaller copy", R.drawable.ic_compress),
 )
 
 @Composable
@@ -125,7 +128,7 @@ private fun OfficeCompressScreen(
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
         model, text, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
-        canRun = { choice.ready }, estimate = estimate, compareSizes = true,
+        canRun = { choice.ready }, estimate = estimate, compareSizes = true, looksSame = true,
     ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
         Choices(SlidePictures.entries.map { it to it.label }, choice.pictures) { pictures ->

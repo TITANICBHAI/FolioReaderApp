@@ -4,8 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,11 +19,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -95,30 +93,22 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Get a copy of your PDF that opens without one.",
             ) { onOpen(Tool.UNLOCK) }
             Heading("Convert")
-            PairCard(
-                R.drawable.ic_text, "PDF ⇄ Word",
+            ToolCard(
+                R.drawable.ic_doc, "PDF ⇄ Word",
                 "Turn a PDF into a Word file, or a Word file into a PDF.",
-                "PDF to Word", { onOpen(Tool.PDF_TO_WORD) },
-                "Word to PDF", { onOpen(Tool.WORD_TO_PDF) },
-            )
-            PairCard(
+            ) { onOpen(Tool.PDF_TO_WORD) }
+            ToolCard(
                 R.drawable.ic_slides, "PDF ⇄ PowerPoint",
-                "Turn a PDF into slides, or slides into a PDF.",
-                "PDF to PowerPoint", { onOpen(Tool.PDF_TO_SLIDES) },
-                "PowerPoint to PDF", { onOpen(Tool.SLIDES_TO_PDF) },
-            )
-            PairCard(
+                "Turn a PDF into slides, or a presentation into a PDF.",
+            ) { onOpen(Tool.PDF_TO_SLIDES) }
+            ToolCard(
                 R.drawable.ic_images, "PDF ⇄ Pictures",
                 "Save pages as pictures, or make a PDF from photos and scans.",
-                "PDF to pictures", { onOpen(Tool.PDF_TO_PICTURES) },
-                "Pictures to PDF", { onOpen(Tool.PICTURES) },
-            )
-            PairCard(
+            ) { onOpen(Tool.PDF_TO_PICTURES) }
+            ToolCard(
                 R.drawable.ic_text, "PDF ⇄ Text",
-                "Take the words out of a PDF, or make a PDF from a text file or text you paste.",
-                "PDF to text", { onOpen(Tool.PDF_TO_TEXT) },
-                "Text to PDF", { onOpen(Tool.TEXT_TO_PDF) },
-            )
+                "Take the words out of a PDF, or make a PDF from text.",
+            ) { onOpen(Tool.PDF_TO_TEXT) }
             ToolCard(
                 R.drawable.ic_image, "Convert and resize pictures",
                 "Any common format, smaller or larger, to the size a form asks for.",
@@ -169,28 +159,19 @@ private fun CardLabel(@DrawableRes icon: Int, title: String, body: String, modif
     }
 }
 
-/** A conversion and its way back: one card with a button for each direction. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PairCard(
-    @DrawableRes icon: Int,
-    title: String,
-    body: String,
-    there: String,
-    onThere: () -> Unit,
-    back: String,
-    onBack: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardLabel(icon, title, body)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onThere) { Text(there) }
-                OutlinedButton(onClick = onBack) { Text(back) }
-            }
-        }
+/** The same conversion the other way round, for the tools that work both ways. */
+private val Tool.other: Tool?
+    get() = when (this) {
+        Tool.PDF_TO_WORD -> Tool.WORD_TO_PDF
+        Tool.WORD_TO_PDF -> Tool.PDF_TO_WORD
+        Tool.PDF_TO_SLIDES -> Tool.SLIDES_TO_PDF
+        Tool.SLIDES_TO_PDF -> Tool.PDF_TO_SLIDES
+        Tool.PDF_TO_PICTURES -> Tool.PICTURES
+        Tool.PICTURES -> Tool.PDF_TO_PICTURES
+        Tool.PDF_TO_TEXT -> Tool.TEXT_TO_PDF
+        Tool.TEXT_TO_PDF -> Tool.PDF_TO_TEXT
+        else -> null
     }
-}
 
 /** The screen of one tool, covering the whole window. */
 @Composable
@@ -200,29 +181,54 @@ fun ToolHost(
     organize: OrganizeModel,
     pictures: PicturesModel,
     models: ViewModelProvider,
+    onSwap: (Tool) -> Unit,
     onBack: () -> Unit,
 ) {
-    when (tool) {
-        Tool.MERGE -> MergeScreen(merge, onBack)
-        Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
-        Tool.SPLIT -> SplitScreen(models[SplitModel::class.java], onBack)
-        Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
-        Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
-        Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
-        Tool.REMOVE_STAMPS -> RemoveStampsScreen(models[RemoveStampsModel::class.java], onBack)
-        Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
-        Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
-        Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
-        Tool.COMPRESS_WORD -> WordCompressScreen(models[WordCompressModel::class.java], onBack)
-        Tool.PICTURES -> PicturesScreen(pictures, onBack)
-        Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
-        Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
-        Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], onBack)
-        Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], onBack)
-        Tool.PDF_TO_WORD -> PdfToWordScreen(models[PdfToWordModel::class.java], onBack)
-        Tool.PDF_TO_SLIDES -> PdfToSlidesScreen(models[PdfToSlidesModel::class.java], onBack)
-        Tool.WORD_TO_PDF -> WordToPdfScreen(models[ToPdfModel::class.java], onBack)
-        Tool.SLIDES_TO_PDF -> SlidesToPdfScreen(models[ToPdfModel::class.java], onBack)
-        Tool.TEXT_TO_PDF -> TextToPdfScreen(models[ToPdfModel::class.java], onBack)
+    // Each direction of a conversion keeps its own file and settings while the other one is showing.
+    fun toPdf(kind: String) = models["to-pdf-$kind", ToPdfModel::class.java]
+    fun forget(side: Tool) {
+        when (side) {
+            Tool.PDF_TO_WORD -> models[PdfToWordModel::class.java].reset()
+            Tool.PDF_TO_SLIDES -> models[PdfToSlidesModel::class.java].reset()
+            Tool.PDF_TO_PICTURES -> models[PagePicturesModel::class.java].reset()
+            Tool.PDF_TO_TEXT -> models[PdfTextModel::class.java].reset()
+            Tool.WORD_TO_PDF -> toPdf("word").reset()
+            Tool.SLIDES_TO_PDF -> toPdf("slides").reset()
+            Tool.TEXT_TO_PDF -> toPdf("text").reset()
+            Tool.PICTURES -> pictures.reset()
+            else -> Unit
+        }
+    }
+    val swap: () -> Unit = { tool.other?.let(onSwap) }
+    // Going back to the list forgets both directions, not only the one that is showing.
+    val leave: () -> Unit = {
+        tool.other?.let(::forget)
+        onBack()
+    }
+    val kept = rememberSaveableStateHolder()
+    kept.SaveableStateProvider(tool.name) {
+        when (tool) {
+            Tool.MERGE -> MergeScreen(merge, onBack)
+            Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
+            Tool.SPLIT -> SplitScreen(models[SplitModel::class.java], onBack)
+            Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
+            Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
+            Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
+            Tool.REMOVE_STAMPS -> RemoveStampsScreen(models[RemoveStampsModel::class.java], onBack)
+            Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
+            Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
+            Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
+            Tool.COMPRESS_WORD -> WordCompressScreen(models[WordCompressModel::class.java], onBack)
+            Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
+            Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
+            Tool.PICTURES -> PicturesScreen(pictures, leave, swap)
+            Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], leave, swap)
+            Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], leave, swap)
+            Tool.PDF_TO_WORD -> PdfToWordScreen(models[PdfToWordModel::class.java], leave, swap)
+            Tool.PDF_TO_SLIDES -> PdfToSlidesScreen(models[PdfToSlidesModel::class.java], leave, swap)
+            Tool.WORD_TO_PDF -> WordToPdfScreen(toPdf("word"), leave, swap)
+            Tool.SLIDES_TO_PDF -> SlidesToPdfScreen(toPdf("slides"), leave, swap)
+            Tool.TEXT_TO_PDF -> TextToPdfScreen(toPdf("text"), leave, swap)
+        }
     }
 }

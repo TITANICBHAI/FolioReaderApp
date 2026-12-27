@@ -26,8 +26,10 @@ drawn.
   expected size is shown before saving
 - Sign, add a password, remove a password (when you know it)
 - Convert in both directions: PDF and Word, PDF and PowerPoint, PDF and pictures,
-  PDF and text. Pictures for a PDF can be taken with the camera app. The pictures
-  stored inside a PDF can be saved out of it
+  PDF and text. Each pair is one screen: what you have on the left, what you get
+  on the right with its expected size, and a button between them that turns it
+  round. Pictures for a PDF can be taken with the camera app. The pictures stored
+  inside a PDF can be saved out of it
 - Pictures: resize (exact pixels, percent or a file size) and save as JPG, PNG,
   WebP, GIF, BMP, TIFF or ICO, plus HEIC and AVIF on phones that can write them
 

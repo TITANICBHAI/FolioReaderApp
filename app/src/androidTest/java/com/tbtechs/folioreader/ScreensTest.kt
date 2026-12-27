@@ -6,14 +6,24 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.tools.CompressModel
+import com.tbtechs.folioreader.tools.Estimate
+import com.tbtechs.folioreader.tools.PdfToWordModel
+import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.PicturesModel
 import com.tbtechs.folioreader.tools.ResizeModel
+import com.tbtechs.folioreader.tools.ToPdfModel
 import com.tbtechs.folioreader.tools.Tool
 import com.tbtechs.folioreader.tools.WordCompressModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -60,6 +70,51 @@ class ScreensTest {
             on { _, models -> models[WordCompressModel::class.java].open(Uri.fromFile(document)) }
             shoot("screen-word-chosen")
 
+            // A conversion: one screen for both directions, turned round with the button between the sides.
+            val pdf = File(folder, "sample.pdf")
+            instrumentation.context.assets.open("basic.pdf").use { input -> pdf.outputStream().use { input.copyTo(it) } }
+            fun toPdfModel(models: ViewModelProvider) = models["to-pdf-word", ToPdfModel::class.java]
+
+            show(Tool.PDF_TO_WORD)
+            shoot("screen-convert-empty")
+            on { _, models -> models[PdfToWordModel::class.java].open(Uri.fromFile(pdf)) }
+            shoot("screen-convert-chosen")
+            on { _, models ->
+                val model = models[PdfToWordModel::class.java]
+                assertTrue("the PDF was read", model.source.value is Picked.Ready)
+                assertNotNull("its first page was drawn", model.preview.value)
+                assertTrue("the size was worked out", model.estimate.value is Estimate.Size)
+            }
+
+            tapSwap()
+            shoot("screen-convert-swapped")
+            on { _, models ->
+                assertEquals(Tool.WORD_TO_PDF, models[MainModel::class.java].tool.value)
+                assertEquals(Picked.None, toPdfModel(models).source.value)
+                toPdfModel(models).open(Uri.fromFile(document))
+            }
+            shoot("screen-convert-back-chosen")
+
+            tapSwap()
+            instrumentation.waitForIdleSync()
+            on { _, models ->
+                assertEquals(Tool.PDF_TO_WORD, models[MainModel::class.java].tool.value)
+                assertTrue("swapping back keeps the PDF", models[PdfToWordModel::class.java].source.value is Picked.Ready)
+                assertTrue("and the Word file", toPdfModel(models).source.value is Picked.Ready)
+            }
+
+            shell("input keyevent 4")
+            Thread.sleep(1000)
+            on { _, models ->
+                assertNull("Back returns to the list", models[MainModel::class.java].tool.value)
+                assertEquals(Picked.None, models[PdfToWordModel::class.java].source.value)
+                assertEquals(Picked.None, toPdfModel(models).source.value)
+            }
+
+            show(Tool.COMPRESS)
+            on { _, models -> models[CompressModel::class.java].open(Uri.fromFile(pdf)) }
+            shoot("screen-compress-chosen")
+
             show(Tool.PICTURES)
             shoot("screen-pictures-empty")
             on { _, models -> models[PicturesModel::class.java].add(listOf(Uri.fromFile(picture))) }
@@ -73,6 +128,23 @@ class ScreensTest {
             shoot("screen-take-off")
         }
         folder.deleteRecursively()
+    }
+
+    /** Presses the button between the two sides, the way a finger would. */
+    private fun tapSwap() {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.contentDescription?.toString() == "Convert the other way") return node
+            for (at in 0 until node.childCount) find(node.getChild(at))?.let { return it }
+            return null
+        }
+        instrumentation.waitForIdleSync()
+        var button = find(instrumentation.uiAutomation.rootInActiveWindow)
+        assertNotNull("there is a swap button", button)
+        while (button != null && !button.isClickable) button = button.parent
+        assertTrue("it can be pressed", button!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        instrumentation.waitForIdleSync()
+        Thread.sleep(500)
     }
 
     private fun shell(command: String) {

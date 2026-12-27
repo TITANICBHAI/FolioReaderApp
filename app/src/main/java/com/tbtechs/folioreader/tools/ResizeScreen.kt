@@ -30,6 +30,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,23 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
         }
     }
     BackHandler(onBack = leave)
+    val first = rememberPicture(items.firstOrNull()?.uri)
+    val scroll = rememberScrollState()
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val headerGone by remember(scroll) { derivedStateOf { scroll.value > headerHeight } }
+    // What the chosen pictures are, by the endings of their names.
+    val kinds = items.map { it.name.substringAfterLast('.', "").uppercase() }.distinct()
+    val was = kinds.singleOrNull()?.takeIf { it.length in 2..4 } ?: if (items.size == 1) "Picture" else "Pictures"
+    val becomes = when (choice.format) {
+        NewFormat.SAME -> was
+        NewFormat.ICO -> "Icon"
+        else -> choice.format.label
+    }
+    val ends = if (items.isEmpty()) {
+        Ends("Picture", R.drawable.ic_image, "New picture", R.drawable.ic_image)
+    } else {
+        Ends(was, R.drawable.ic_image, becomes, R.drawable.ic_image)
+    }
 
     ToolScaffold(
         title = "Convert and resize pictures",
@@ -66,7 +87,7 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
             if (items.isNotEmpty()) {
                 Surface(tonalElevation = 3.dp) {
                     Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EstimateLine(estimate, items.sumOf { it.size.coerceAtLeast(0) })
+                        EstimateLine(estimate, items.sumOf { it.size.coerceAtLeast(0) }, withSize = headerGone)
                         Button(
                             onClick = { model.convert(name) },
                             enabled = choice.problem == null,
@@ -78,8 +99,8 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
         },
     ) { padding ->
         if (items.isEmpty()) {
-            EmptyPrompt(
-                icon = R.drawable.ic_image,
+            ChooseFirst(
+                ends.from(), ends.to(), onSwap = null,
                 title = "Change pictures",
                 body = "Turn pictures into JPG, PNG, WebP, GIF, BMP, TIFF or icons, change their size in pixels, " +
                     "or fit them to a file size.",
@@ -88,7 +109,25 @@ fun ResizeScreen(model: ResizeModel, onBack: () -> Unit) {
                 onClick = choose,
             )
         } else {
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll)) {
+                val bytes = items.sumOf { it.size.coerceAtLeast(0) }
+                val shape = items.singleOrNull()?.let { dimensions[it.id] }
+                // Trimming to an exact size changes what is in the picture, so the old one would mislead.
+                val trimmed = choice.size == NewSize.PIXELS && !choice.keepShape
+                FromTo(
+                    ends.from(
+                        first,
+                        items.singleOrNull()?.name,
+                        listOfNotNull(
+                            if (items.size > 1) countOf(items.size, "picture") else null,
+                            formatSize(bytes).ifEmpty { null },
+                            shape?.let { "${it.first} × ${it.second} pixels" },
+                        ),
+                    ),
+                    ends.to(first.takeIf { !trimmed }, sizeLines(estimate)),
+                    onSwap = null,
+                    Modifier.padding(16.dp).onSizeChanged { headerHeight = it.height },
+                )
                 for (item in items) {
                     ListItem(
                         headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },

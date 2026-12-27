@@ -68,6 +68,11 @@ with / Share to Folio") and writes new files.
 - **Compress PowerPoint / Word**: same presets; pictures inside the file are recompressed and the file
   is repacked.
 - **PDF to Word / PowerPoint**: "Looks the same" (pages as pictures) or "Editable" (text only).
+- **Screen layout for conversions**: one card and one screen per pair. Source on the left (first
+  page, pages, size), result on the right (estimated size), a swap button between; options full width
+  below. The result shows the first page only where it looks the same, otherwise an icon. Each
+  direction keeps its own file until you leave. Compressors and the picture converter use the same
+  top without the swap button.
 - **Take off additions**: removes page numbers, watermarks and signatures that Folio added.
 - **Compress / resize pictures**: three ways to set the result: quality, **target size** (a range such
   as 20-50 KB, as many forms ask), or pixels / percent. Making a picture bigger is included (it

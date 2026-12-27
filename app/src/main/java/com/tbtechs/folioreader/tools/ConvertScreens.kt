@@ -24,6 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbtechs.folioreader.R
@@ -46,18 +50,19 @@ fun UnlockScreen(model: UnlockModel, onBack: () -> Unit) {
 }
 
 private val PICTURES = OneFileText(
-    title = "PDF to pictures",
+    title = "PDF and pictures",
     icon = R.drawable.ic_image,
     heading = "Save pages as pictures",
     body = "Turn every page, or the pages you name, into JPG or PNG pictures, or take out the pictures placed " +
         "inside them.",
-    action = "Save pictures",
+    action = "Convert",
     running = "Saving pictures",
     suffix = "",
+    ends = Ends("PDF", R.drawable.ic_pdf, "Pictures", R.drawable.ic_images),
 )
 
 @Composable
-fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
+fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) {
     val choice by model.choice.collectAsStateWithLifecycle()
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
@@ -66,6 +71,8 @@ fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
         defaultName = { it.stem },
         canRun = { PageRanges.parse(choice.pages, it.pages) != null },
         estimate = estimate,
+        onSwap = onSwap,
+        looksSame = !choice.inside,
     ) { file ->
         Choices(listOf(false to "Whole pages", true to "Pictures inside them"), choice.inside) { inside ->
             model.change { it.copy(inside = inside) }
@@ -94,40 +101,44 @@ fun PagePicturesScreen(model: PagePicturesModel, onBack: () -> Unit) {
 }
 
 private val PDF_TEXT = OneFileText(
-    title = "PDF to text",
+    title = "PDF and text",
     icon = R.drawable.ic_text,
     heading = "Take the text out of a PDF",
     body = "Saves the words as a plain text file. Scanned pages are pictures, so they have no words to save.",
-    action = "Save text",
+    action = "Convert",
     running = "Reading the text",
     suffix = ".txt",
+    ends = Ends("PDF", R.drawable.ic_pdf, "Text", R.drawable.ic_text),
 )
 
 @Composable
-fun PdfTextScreen(model: PdfTextModel, onBack: () -> Unit) {
+fun PdfTextScreen(model: PdfTextModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) {
     val estimate by model.estimate.collectAsStateWithLifecycle()
-    OneFileScreen(model, PDF_TEXT, onBack, onRun = model::extract, defaultName = { it.stem }, estimate = estimate)
+    OneFileScreen(
+        model, PDF_TEXT, onBack, onRun = model::extract, defaultName = { it.stem }, estimate = estimate, onSwap = onSwap,
+    )
 }
 
-private fun toPdfText(title: String, @DrawableRes icon: Int, heading: String, body: String, thing: String, types: Array<String>) =
+private fun toPdfText(title: String, from: String, @DrawableRes icon: Int, heading: String, body: String, thing: String, types: Array<String>) =
     OneFileText(
         title = title,
         icon = icon,
         heading = heading,
         body = body,
-        action = "Make PDF",
+        action = "Convert",
         running = "Making the PDF",
         thing = thing,
         types = types,
+        ends = Ends(from, icon, "PDF", R.drawable.ic_pdf),
     )
 
 private val WORD_TO_PDF = toPdfText(
-    "Word to PDF", R.drawable.ic_text, "Make a PDF from a Word file",
+    "PDF and Word", "Word", R.drawable.ic_doc, "Make a PDF from a Word file",
     "Works with .docx files. The text in the PDF can be searched.", "Word file", arrayOf(DOCX_TYPE),
 )
 
 private val SLIDES_TO_PDF = toPdfText(
-    "PowerPoint to PDF", R.drawable.ic_slides, "Make a PDF from a presentation",
+    "PDF and PowerPoint", "PowerPoint", R.drawable.ic_slides, "Make a PDF from a presentation",
     "Works with .pptx, .ppsx and .ppt files. The text in the PDF can be searched.", "presentation",
     arrayOf(
         PPTX_TYPE,
@@ -138,34 +149,40 @@ private val SLIDES_TO_PDF = toPdfText(
 )
 
 private val TEXT_TO_PDF = toPdfText(
-    "Text to PDF", R.drawable.ic_text, "Make a PDF from a text file",
+    "PDF and text", "Text", R.drawable.ic_text, "Make a PDF from a text file",
     "The text in the PDF can be searched.", "text file", arrayOf("text/*"),
 )
 
 @Composable
-private fun ToPdfScreen(model: ToPdfModel, text: OneFileText, note: String?, onBack: () -> Unit) {
+private fun ToPdfScreen(model: ToPdfModel, text: OneFileText, note: String?, onBack: () -> Unit, onSwap: (() -> Unit)?) {
     val estimate by model.estimate.collectAsStateWithLifecycle()
-    OneFileScreen(model, text, onBack, onRun = model::convert, defaultName = { it.stem }, estimate = estimate) {
+    OneFileScreen(
+        model, text, onBack, onRun = model::convert, defaultName = { it.stem }, estimate = estimate,
+        onSwap = onSwap, looksSame = true,
+    ) {
         if (note != null) Hint(note)
     }
 }
 
 @Composable
-fun WordToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
-    ToPdfScreen(model, WORD_TO_PDF, "Pages may break in slightly different places than in Word.", onBack)
+fun WordToPdfScreen(model: ToPdfModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) {
+    ToPdfScreen(model, WORD_TO_PDF, "Pages may break in slightly different places than in Word.", onBack, onSwap)
 }
 
 @Composable
-fun SlidesToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
-    ToPdfScreen(model, SLIDES_TO_PDF, "Animations and transitions can't be part of a PDF: each slide becomes one page.", onBack)
+fun SlidesToPdfScreen(model: ToPdfModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) {
+    ToPdfScreen(
+        model, SLIDES_TO_PDF, "Animations and transitions can't be part of a PDF: each slide becomes one page.",
+        onBack, onSwap,
+    )
 }
 
 /** Text typed or pasted here, or a text file, as a PDF. */
 @Composable
-fun TextToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
+fun TextToPdfScreen(model: ToPdfModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) {
     val source by model.source.collectAsStateWithLifecycle()
     if (source != Picked.None) {
-        ToPdfScreen(model, TEXT_TO_PDF, null, onBack)
+        ToPdfScreen(model, TEXT_TO_PDF, null, onBack, onSwap)
         return
     }
     val typed by model.typed.collectAsStateWithLifecycle()
@@ -182,13 +199,17 @@ fun TextToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
         }
     }
     BackHandler(onBack = leave)
+    val ends = TEXT_TO_PDF.ends!!
+    val scroll = rememberScrollState()
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val headerGone by remember(scroll) { derivedStateOf { scroll.value > headerHeight } }
     ToolScaffold(
         title = TEXT_TO_PDF.title,
         onBack = leave,
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EstimateLine(estimate, 0)
+                    EstimateLine(estimate, 0, withSize = headerGone)
                     Button(
                         onClick = { model.convertTyped(name) },
                         enabled = typed.isNotBlank(),
@@ -199,9 +220,15 @@ fun TextToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            FromTo(
+                ends.from(details = if (typed.isBlank()) emptyList() else listOf(countOf(typed.length, "character"))),
+                ends.to(details = sizeLines(estimate)),
+                onSwap,
+                Modifier.onSizeChanged { headerHeight = it.height },
+            )
             OutlinedTextField(
                 value = typed,
                 onValueChange = model::type,
@@ -226,33 +253,39 @@ fun TextToPdfScreen(model: ToPdfModel, onBack: () -> Unit) {
     )
 }
 
-private fun toOfficeText(title: String, @DrawableRes icon: Int, what: String, suffix: String) = OneFileText(
-    title = title,
+private fun toOfficeText(to: String, @DrawableRes icon: Int, what: String, suffix: String) = OneFileText(
+    title = "PDF and $to",
     icon = icon,
     heading = "Turn a PDF into $what",
     body = "You choose between pages that look the same and text you can edit.",
-    action = "Make the file",
+    action = "Convert",
     running = "Making the file",
     suffix = suffix,
+    ends = Ends("PDF", R.drawable.ic_pdf, to, icon),
 )
 
-private val PDF_TO_WORD = toOfficeText("PDF to Word", R.drawable.ic_text, "a Word file", ".docx")
+private val PDF_TO_WORD = toOfficeText("Word", R.drawable.ic_doc, "a Word file", ".docx")
 
-private val PDF_TO_SLIDES = toOfficeText("PDF to PowerPoint", R.drawable.ic_slides, "a presentation", ".pptx")
-
-@Composable
-fun PdfToWordScreen(model: PdfToWordModel, onBack: () -> Unit) = PdfToOfficeScreen(model, PDF_TO_WORD, onBack)
+private val PDF_TO_SLIDES = toOfficeText("PowerPoint", R.drawable.ic_slides, "a presentation", ".pptx")
 
 @Composable
-fun PdfToSlidesScreen(model: PdfToSlidesModel, onBack: () -> Unit) = PdfToOfficeScreen(model, PDF_TO_SLIDES, onBack)
+fun PdfToWordScreen(model: PdfToWordModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) =
+    PdfToOfficeScreen(model, PDF_TO_WORD, onBack, onSwap)
 
 @Composable
-private fun PdfToOfficeScreen(model: PdfToOfficeModel, text: OneFileText, onBack: () -> Unit) {
+fun PdfToSlidesScreen(model: PdfToSlidesModel, onBack: () -> Unit, onSwap: (() -> Unit)? = null) =
+    PdfToOfficeScreen(model, PDF_TO_SLIDES, onBack, onSwap)
+
+@Composable
+private fun PdfToOfficeScreen(model: PdfToOfficeModel, text: OneFileText, onBack: () -> Unit, onSwap: (() -> Unit)?) {
     val choice by model.choice.collectAsStateWithLifecycle()
     val estimate by model.estimate.collectAsStateWithLifecycle()
-    OneFileScreen(model, text, onBack, onRun = model::convert, defaultName = { it.stem }, estimate = estimate) {
-        Text("Pages", style = MaterialTheme.typography.titleSmall)
-        Choices(listOf(false to "Look the same", true to "Editable text"), choice.editable) { editable ->
+    OneFileScreen(
+        model, text, onBack, onRun = model::convert, defaultName = { it.stem }, estimate = estimate,
+        onSwap = onSwap, looksSame = !choice.editable,
+    ) {
+        Text("Style", style = MaterialTheme.typography.titleSmall)
+        Choices(listOf(false to "Looks the same", true to "Editable"), choice.editable) { editable ->
             model.change { it.copy(editable = editable) }
         }
         if (choice.editable) {

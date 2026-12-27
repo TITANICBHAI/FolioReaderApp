@@ -1,12 +1,15 @@
 package com.tbtechs.folioreader.tools
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tbtechs.folioreader.data.describeFile
 import com.tbtechs.folioreader.doc.DocumentOpener
+import com.tbtechs.folioreader.doc.OpenResult
+import com.tbtechs.folioreader.doc.renderThumbnail
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +65,8 @@ class Progress(private val scope: CoroutineScope, private val state: MutableStat
     }
 }
 
+private const val PREVIEW_WIDTH = 360
+
 /** What the tools that work on one file share: choosing it, asking for its password, running and reporting. */
 abstract class OneFileModel(application: Application) : AndroidViewModel(application) {
     protected val context: Application get() = getApplication()
@@ -73,6 +78,26 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
 
     val source: StateFlow<Picked> get() = sourceState
     val work: StateFlow<Work> get() = workState
+
+    private val previewState = MutableStateFlow<Bitmap?>(null)
+
+    /** The first page of the chosen file, drawn small; null while there is no picture of it. */
+    val preview: StateFlow<Bitmap?> get() = previewState
+
+    init {
+        viewModelScope.launch {
+            sourceState.collectLatest { source ->
+                previewState.value = null
+                if (source is Picked.Ready) previewState.value = withContext(Dispatchers.IO) { firstPage(source) }
+            }
+        }
+    }
+
+    private fun firstPage(source: Picked.Ready): Bitmap? {
+        val opened = DocumentOpener.open(context, source.uri, source.name, source.password)
+        if (opened !is OpenResult.Success) return null
+        return opened.document.use { if (it.pageCount > 0) renderThumbnail(it, 0, PREVIEW_WIDTH) else null }
+    }
 
     /**
      * What running the tool would give, kept up to date as the file and [choices] change. [tryOut] works it
