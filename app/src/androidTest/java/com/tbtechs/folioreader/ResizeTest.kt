@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
@@ -26,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.nio.ByteBuffer
 import java.io.File
 import kotlin.math.abs
 
@@ -102,6 +104,9 @@ class ResizeTest {
         }
     }
 
+    private fun hasEncoder(type: String) =
+        MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.any { it.isEncoder && type in it.supportedTypes }
+
     /** What happens when each kind is tried, and which encoders there are: for reading a failed build. */
     private fun encoderReport(): String = buildString {
         for (kind in ModernPictures.Kind.entries) {
@@ -112,6 +117,14 @@ class ResizeTest {
                 val back = BitmapFactory.decodeByteArray(data, 0, data.size)
                 append("$kind wrote ${data.size} bytes, read back ${back?.width}x${back?.height}")
                 append(" ${back?.getPixel(160, 120)?.let(Integer::toHexString)}\n")
+                if (back == null) {
+                    append(data.joinToString("") { "%02x".format(it) }.take(4000)).append('\n')
+                    try {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data)))
+                    } catch (e: Exception) {
+                        append("ImageDecoder: $e\n")
+                    }
+                }
             } catch (e: Throwable) {
                 append("$kind failed: ${(e.cause ?: e).stackTraceToString().take(1500)}\n")
             }
@@ -124,9 +137,9 @@ class ResizeTest {
 
     @Test
     fun heicAndAvifAreWrittenWhereThePhoneCan() {
-        // The emulators have these encoders, so a failure here means the writing is broken.
-        assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
-        if (Build.VERSION.SDK_INT >= 34) {
+        // Where the phone has the encoder, a failure here means the writing is broken. Android 10's emulator has none.
+        if (hasEncoder("video/hevc")) assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
+        if (Build.VERSION.SDK_INT >= 34 && hasEncoder("video/av01")) {
             assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.AVIF))
         }
         for (format in listOf(NewFormat.HEIC, NewFormat.AVIF)) {
