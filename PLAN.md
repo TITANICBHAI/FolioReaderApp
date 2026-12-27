@@ -56,8 +56,8 @@ with / Share to Folio") and writes new files.
   JPG quality. One folder per PDF, with progress.
 - **PDF to text**: .txt, pages chosen, optional page separators. A scanned PDF with no text layer is
   reported as such (no OCR, to keep the app small **(my call)**).
-- **Image converter**: JPG, PNG and WebP; also reads HEIC, BMP and GIF. Batch. Quality for JPG and
-  WebP. Transparent pictures turn white when saved as JPG. Camera rotation is applied, location data is
+- **Image converter**: writes JPG, PNG, WebP, GIF, BMP, TIFF and ICO, and HEIC and AVIF where the
+  phone can. Batch. Quality for the lossy kinds. Transparent pictures turn white when saved as JPG. Camera rotation is applied, location data is
   not copied.
 
 ### Optimize
@@ -67,6 +67,8 @@ with / Share to Folio") and writes new files.
   writes a file that is not smaller (it says "already compact" instead), and reopens the result to check it.
 - **Compress PowerPoint / Word**: same presets; pictures inside the file are recompressed and the file
   is repacked.
+- **PDF to Word / PowerPoint**: "Looks the same" (pages as pictures) or "Editable" (text only).
+- **Take off additions**: removes page numbers, watermarks and signatures that Folio added.
 - **Compress / resize pictures**: three ways to set the result: quality, **target size** (a range such
   as 20-50 KB, as many forms ask), or pixels / percent. Making a picture bigger is included (it
   enlarges smoothly and can raise the file to a minimum size **(my call: padding is a harmless comment block)**).
