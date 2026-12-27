@@ -56,17 +56,50 @@ data class SlidesChoice(
 }
 
 private const val SLIDES_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+private const val WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-/** The kind of a slide file by its ending, so that the smaller copy stays what it was. */
-internal fun slidesType(name: String): String = when (name.substringAfterLast('.').lowercase()) {
-    "ppsx" -> "application/vnd.openxmlformats-officedocument.presentationml.slideshow"
-    "pptm" -> "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
-    "potx" -> "application/vnd.openxmlformats-officedocument.presentationml.template"
-    else -> SLIDES_TYPE
+/** The two kinds of Office file that are made smaller the same way. */
+enum class OfficeFile(
+    val extension: String,
+    val kind: DocKind,
+    private val plainType: String,
+    val wrongFile: String,
+    val oldFormat: String,
+    /** What a lost page or slide is called. */
+    val part: String,
+) {
+    SLIDES(
+        "pptx", DocKind.SLIDES, SLIDES_TYPE,
+        "Choose a PowerPoint file (.pptx or .ppsx).",
+        "Files ending in .ppt can't be made smaller here. Save it as .pptx first.",
+        "slide",
+    ),
+    WORD(
+        "docx", DocKind.WORD, WORD_TYPE,
+        "Choose a Word file (.docx).",
+        "Files ending in .doc can't be made smaller here. Save it as .docx first.",
+        "page",
+    );
+
+    /** The kind of a file by its ending, so that the smaller copy stays what it was. */
+    fun typeOf(name: String): String = when (name.substringAfterLast('.').lowercase()) {
+        "ppsx" -> "application/vnd.openxmlformats-officedocument.presentationml.slideshow"
+        "pptm" -> "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
+        "potx" -> "application/vnd.openxmlformats-officedocument.presentationml.template"
+        "docm" -> "application/vnd.ms-word.document.macroEnabled.12"
+        "dotx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.template"
+        else -> plainType
+    }
 }
 
 /** Makes PowerPoint files smaller by re-encoding their pictures. */
-class SlidesCompressModel(application: Application) : OneFileModel(application) {
+class SlidesCompressModel(application: Application) : OfficeCompressModel(application, OfficeFile.SLIDES)
+
+/** Makes Word files smaller the same way. */
+class WordCompressModel(application: Application) : OfficeCompressModel(application, OfficeFile.WORD)
+
+/** Makes an Office file smaller by re-encoding its pictures. */
+open class OfficeCompressModel(application: Application, private val office: OfficeFile) : OneFileModel(application) {
     private val choiceState = MutableStateFlow(SlidesChoice())
     val choice: StateFlow<SlidesChoice> get() = choiceState
 
@@ -103,7 +136,7 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
         val kept = copy
         if (copyOf === chosen && kept != null && kept.exists()) return kept
         val folder = File(context.cacheDir, "estimate").apply { mkdirs() }
-        val file = File(folder, "slides.pptx")
+        val file = File(folder, "${office.name.lowercase()}.${office.extension}")
         copyOf = null
         context.contentResolver.openInputStream(chosen.uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
         copy = file
@@ -135,15 +168,18 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
         return when (val result = DocumentOpener.open(context, uri, name)) {
             is OpenResult.Success -> result.document.use { document ->
                 if (document is SlidesDocument && !document.isPackage) {
-                    Picked.Refused(OLD_FORMAT)
-                } else if (document.kind == DocKind.SLIDES) {
+                    Picked.Refused(if (office == OfficeFile.SLIDES) office.oldFormat else office.wrongFile)
+                } else if (document.kind == office.kind) {
                     Picked.Ready(uri, name, size, document.pageCount, null, false)
                 } else {
-                    Picked.Refused(NOT_SLIDES)
+                    Picked.Refused(office.wrongFile)
                 }
             }
-            is OpenResult.PasswordRequired -> Picked.Refused(NOT_SLIDES)
-            is OpenResult.Failure -> Picked.Refused(result.message)
+            is OpenResult.PasswordRequired -> Picked.Refused(office.wrongFile)
+            // Old Word files can't be opened at all; say what to do about it for this tool.
+            is OpenResult.Failure -> Picked.Refused(
+                if (office == OfficeFile.WORD && name.endsWith(".doc", ignoreCase = true)) office.oldFormat else result.message,
+            )
         }
     }
 
@@ -155,12 +191,12 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
             if (target != null && chosen.size in 1..target) {
                 return@start Work.Unchanged("This file is already under that size, so nothing was saved.")
             }
-            withWorkFolder("slides") { folder ->
-                val source = File(folder, "source.pptx")
+            withWorkFolder(office.name.lowercase()) { folder ->
+                val source = File(folder, "source.${office.extension}")
                 context.contentResolver.openInputStream(chosen.uri)!!.use { input ->
                     source.outputStream().use { input.copyTo(it) }
                 }
-                val result = File(folder, "result.pptx")
+                val result = File(folder, "result.${office.extension}")
                 fun shrink(quality: Int, side: Int) = result.outputStream().buffered().use { out ->
                     PackageShrink.shrink(
                         source, out,
@@ -186,15 +222,17 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
                         shrink(ladder[rung].first, ladder[rung].second)
                     }
                 }
-                // Open the copy the way the reader would, to be sure no slide was lost.
-                val slides = when (val opened = DocumentOpener.open(context, Uri.fromFile(result), chosen.name)) {
+                // Open the copy the way the reader would, to be sure nothing was lost.
+                val count = when (val opened = DocumentOpener.open(context, Uri.fromFile(result), chosen.name)) {
                     is OpenResult.Success -> opened.document.use { it.pageCount }
                     else -> -1
                 }
                 val before = source.length()
                 val after = result.length()
                 when {
-                    slides != chosen.pages -> Work.Failed("The smaller copy didn't open properly, so it wasn't kept.")
+                    count != chosen.pages -> Work.Failed(
+                        "The smaller copy didn't keep every ${office.part}, so it wasn't kept.",
+                    )
                     target != null && after > target -> Work.Unchanged(
                         "This file can’t be made that small. The smallest it gets is ${formatSize(after)}, " +
                             "so nothing was saved.",
@@ -204,7 +242,7 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
                     )
                     else -> {
                         progress.stopIfCancelled()
-                        Work.Done(publish(result, name, slidesType(chosen.name)), savingNote(before, after))
+                        Work.Done(publish(result, name, office.typeOf(chosen.name)), savingNote(before, after))
                     }
                 }
             }
@@ -261,8 +299,6 @@ class SlidesCompressModel(application: Application) : OneFileModel(application) 
     }
 
     private companion object {
-        const val NOT_SLIDES = "Choose a PowerPoint file (.pptx or .ppsx)."
-        const val OLD_FORMAT = "Files ending in .ppt can't be made smaller here. Save it as .pptx first."
         const val MOST_PIXELS = 24_000_000L
     }
 }

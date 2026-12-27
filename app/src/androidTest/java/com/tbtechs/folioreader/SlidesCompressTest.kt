@@ -6,14 +6,18 @@ import android.net.Uri
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.doc.DocumentOpener
+import com.tbtechs.folioreader.doc.OpenResult
 import com.tbtechs.folioreader.tools.Estimate
 import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.SlidePictures
 import com.tbtechs.folioreader.tools.SlidesCompressModel
+import com.tbtechs.folioreader.tools.WordCompressModel
 import com.tbtechs.folioreader.tools.Work
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,9 +34,11 @@ class SlidesCompressTest {
     private val context = instrumentation.targetContext
 
     /** The sample presentation with a large camera-like picture added to it. */
-    private fun heavySlides(folder: File): File {
-        val plain = File(folder, "plain.pptx")
-        instrumentation.context.assets.open("basic.pptx").use { input -> plain.outputStream().use { input.copyTo(it) } }
+    private fun heavySlides(folder: File) = heavy(folder, "basic.pptx", "heavy.pptx", "ppt/media/photo99.jpeg")
+
+    private fun heavy(folder: File, asset: String, name: String, picture: String): File {
+        val plain = File(folder, "plain-$name")
+        instrumentation.context.assets.open(asset).use { input -> plain.outputStream().use { input.copyTo(it) } }
         val random = Random(1)
         val pixels = IntArray(2400 * 1800) { index ->
             val x = index % 2400
@@ -41,7 +47,7 @@ class SlidesCompressTest {
             (0xFF shl 24) or (((x / 12 + grain) and 0xFF) shl 16) or (((y / 8 + grain) and 0xFF) shl 8) or grain * 4
         }
         val photo = Bitmap.createBitmap(pixels, 2400, 1800, Bitmap.Config.ARGB_8888)
-        val heavy = File(folder, "heavy.pptx")
+        val heavy = File(folder, name)
         ZipOutputStream(heavy.outputStream()).use { out ->
             ZipFile(plain).use { zip ->
                 for (entry in zip.entries()) {
@@ -50,7 +56,7 @@ class SlidesCompressTest {
                     out.closeEntry()
                 }
             }
-            out.putNextEntry(ZipEntry("ppt/media/photo99.jpeg"))
+            out.putNextEntry(ZipEntry(picture))
             photo.compress(Bitmap.CompressFormat.JPEG, 100, out)
             out.closeEntry()
         }
@@ -85,6 +91,53 @@ class SlidesCompressTest {
             context.contentResolver.delete(saved.uri, null, null)
             folder.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aWordFileWithABigPhotoGetsMuchSmallerAndKeepsItsPages() {
+        val folder = File(context.cacheDir, "wordtest").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val source = heavy(folder, "layout.docx", "heavy.docx", "word/media/photo99.jpeg")
+        val model = WordCompressModel(context.applicationContext as Application)
+        model.open(Uri.fromFile(source))
+        val picked = runBlocking {
+            withTimeout(90_000) { model.source.first { it !is Picked.Checking && it !is Picked.None } }
+        }
+        assertTrue("not accepted: ${(picked as? Picked.Refused)?.message}", picked is Picked.Ready)
+        val pages = (picked as Picked.Ready).pages
+        model.compress("word-smaller")
+        val work = runBlocking { withTimeout(120_000) { model.work.first { it !is Work.Running && it !is Work.Idle } } }
+        assertTrue("got ${(work as? Work.Failed)?.message ?: (work as? Work.Unchanged)?.message}", work is Work.Done)
+        val saved = (work as Work.Done).saved
+        try {
+            Log.i("FolioRender", "word ${source.length()} -> ${saved.size}: ${work.note}")
+            assertTrue("${source.length()} -> ${saved.size}", saved.size < source.length() / 3)
+            assertTrue(saved.name, saved.name.endsWith(".docx"))
+            val opened = DocumentOpener.open(context, saved.uri, saved.name)
+            assertTrue("$opened", opened is OpenResult.Success)
+            (opened as OpenResult.Success).document.use { assertEquals(pages, it.pageCount) }
+        } finally {
+            context.contentResolver.delete(saved.uri, null, null)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun eachOfficeCompressorTurnsTheOtherKindAway() {
+        val folder = File(context.cacheDir, "wrongkind").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val slides = heavySlides(folder)
+        val model = WordCompressModel(context.applicationContext as Application)
+        model.open(Uri.fromFile(slides))
+        val picked = runBlocking {
+            withTimeout(90_000) { model.source.first { it !is Picked.Checking && it !is Picked.None } }
+        }
+        assertEquals("Choose a Word file (.docx).", (picked as? Picked.Refused)?.message)
+        folder.deleteRecursively()
     }
 
     @Test

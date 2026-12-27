@@ -81,12 +81,36 @@ private val SLIDES = OneFileText(
     ),
 )
 
+private val WORD = OneFileText(
+    title = "Compress Word",
+    icon = R.drawable.ic_compress,
+    heading = "Make a Word document smaller",
+    body = "Pictures are packed again at a lower size. The text and the layout stay as they are.",
+    action = "Compress",
+    running = "Compressing",
+    suffix = "",
+    thing = "file",
+    types = arrayOf(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        "application/vnd.ms-word.document.macroEnabled.12",
+    ),
+)
+
 @Composable
-fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
+fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) =
+    OfficeCompressScreen(model, SLIDES, "Videos and sounds are kept as they are.", onBack)
+
+@Composable
+fun WordCompressScreen(model: WordCompressModel, onBack: () -> Unit) =
+    OfficeCompressScreen(model, WORD, "A file with few or small pictures has little to lose.", onBack)
+
+@Composable
+private fun OfficeCompressScreen(model: OfficeCompressModel, text: OneFileText, footnote: String, onBack: () -> Unit) {
     val choice by model.choice.collectAsStateWithLifecycle()
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
-        model, SLIDES, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
+        model, text, onBack, onRun = model::compress, defaultName = { "${it.stem} (smaller)" },
         canRun = { choice.ready }, estimate = estimate, compareSizes = true,
     ) {
         Text("How much", style = MaterialTheme.typography.titleSmall)
@@ -109,7 +133,7 @@ fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) {
                 model.change { it.copy(side = value) }
             }
         }
-        Hint("Videos and sounds are kept as they are.")
+        Hint(footnote)
     }
 }
 

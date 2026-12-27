@@ -66,6 +66,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Make a presentation smaller to send or upload.",
             ) { onOpen(Tool.COMPRESS_SLIDES) }
             ToolCard(
+                R.drawable.ic_compress, "Compress Word",
+                "Make a document with pictures smaller to send or upload.",
+            ) { onOpen(Tool.COMPRESS_WORD) }
+            ToolCard(
                 R.drawable.ic_numbers, "Page numbers",
                 "Write a number on every page.",
             ) { onOpen(Tool.NUMBERS) }
@@ -209,6 +213,7 @@ fun ToolHost(
         Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
         Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
         Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
+        Tool.COMPRESS_WORD -> WordCompressScreen(models[WordCompressModel::class.java], onBack)
         Tool.PICTURES -> PicturesScreen(pictures, onBack)
         Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
         Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
