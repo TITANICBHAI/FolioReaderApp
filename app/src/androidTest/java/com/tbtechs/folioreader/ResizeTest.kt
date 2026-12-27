@@ -139,7 +139,10 @@ class ResizeTest {
     fun heicAndAvifAreWrittenWhereThePhoneCan() {
         // Where the phone has the encoder, a failure here means the writing is broken. Android 10's emulator has none.
         if (hasEncoder("video/hevc")) assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.HEIC))
-        if (Build.VERSION.SDK_INT >= 34 && hasEncoder("video/av01")) {
+        // Android 16.0 (but not 16.1) writes an AVIF file with no picture in it: its muxer drops the decoder's notes.
+        // There the app finds the file unreadable and does not offer AVIF.
+        val brokenMuxer = Build.VERSION.SDK_INT == 36 && Build.VERSION.SDK_INT_FULL == Build.VERSION_CODES_FULL.BAKLAVA
+        if (Build.VERSION.SDK_INT >= 34 && !brokenMuxer && hasEncoder("video/av01")) {
             assertTrue(encoderReport(), ModernPictures.canWrite(context, ModernPictures.Kind.AVIF))
         }
         for (format in listOf(NewFormat.HEIC, NewFormat.AVIF)) {
