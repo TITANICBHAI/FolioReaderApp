@@ -77,13 +77,16 @@ class OrientationTest {
             instrumentation.waitForIdleSync()
             Thread.sleep(700)
             stored = setting("user_rotation")
-            if (stored == wanted) {
-                assertEquals("0", setting("accelerometer_rotation"))
-                return
-            }
-            Log.i("FolioRender", "turn $attempt did not stay: wanted $wanted, the phone says $stored")
+            // The Android 15 emulator has been seen to switch auto-rotate back on just after it was turned.
+            val auto = setting("accelerometer_rotation")
+            if (stored == wanted && auto == "0") return
+            Log.i("FolioRender", "turn $attempt did not stay: wanted $wanted, rotation $stored, auto-rotate $auto")
+            shell("settings put system accelerometer_rotation 0")
         }
-        fail("the phone would not stay turned: wanted rotation $wanted, it says $stored")
+        fail(
+            "the phone would not stay turned: wanted rotation $wanted, it says $stored, " +
+                "auto-rotate ${setting("accelerometer_rotation")}",
+        )
     }
 
     /**

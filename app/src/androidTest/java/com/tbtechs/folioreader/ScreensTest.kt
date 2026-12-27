@@ -84,6 +84,7 @@ class ScreensTest {
                 assertTrue("the PDF was read", model.source.value is Picked.Ready)
                 assertNotNull("its first page was drawn", model.preview.value)
                 assertTrue("the size was worked out", model.estimate.value is Estimate.Size)
+                Log.i("FolioRender", "INFO estimate PDF to Word: ${model.estimate.value}")
             }
 
             tapSwap()
@@ -94,9 +95,10 @@ class ScreensTest {
                 toPdfModel(models).open(Uri.fromFile(document))
             }
             shoot("screen-convert-back-chosen")
+            on { _, models -> Log.i("FolioRender", "INFO estimate Word to PDF: ${toPdfModel(models).estimate.value}") }
 
             tapSwap()
-            instrumentation.waitForIdleSync()
+            shoot("screen-convert-kept")
             on { _, models ->
                 assertEquals(Tool.PDF_TO_WORD, models[MainModel::class.java].tool.value)
                 assertTrue("swapping back keeps the PDF", models[PdfToWordModel::class.java].source.value is Picked.Ready)
@@ -110,6 +112,11 @@ class ScreensTest {
                 assertEquals(Picked.None, models[PdfToWordModel::class.java].source.value)
                 assertEquals(Picked.None, toPdfModel(models).source.value)
             }
+
+            // Typed text has a screen of its own with the same top.
+            show(Tool.TEXT_TO_PDF)
+            on { _, models -> models["to-pdf-text", ToPdfModel::class.java].type("A few words to make a page of.") }
+            shoot("screen-text-typed")
 
             show(Tool.COMPRESS)
             on { _, models -> models[CompressModel::class.java].open(Uri.fromFile(pdf)) }
