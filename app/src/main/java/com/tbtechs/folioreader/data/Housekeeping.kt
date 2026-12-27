@@ -16,9 +16,9 @@ object Housekeeping {
         // Working folders only ever hold files for a task that is over by now.
         File(context.cacheDir, "open").deleteRecursively()
         File(context.cacheDir, "tools").deleteRecursively()
-        File(context.cacheDir, "share").listFiles()
-            ?.filter { System.currentTimeMillis() - it.lastModified() > DAY }
-            ?.forEach { it.deleteRecursively() }
+        listOf("share", "camera").flatMap { File(context.cacheDir, it).listFiles()?.toList().orEmpty() }
+            .filter { System.currentTimeMillis() - it.lastModified() > DAY }
+            .forEach { it.deleteRecursively() }
 
         val marker = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         if (!marker.getBoolean("version2Ready", false)) {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -94,6 +95,28 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val photoFolder get() = File(context.cacheDir, "camera")
+
+    private fun isPhoto(uri: Uri) = uri.scheme == "file" && uri.path?.startsWith(photoFolder.path + "/") == true
+
+    /** An empty file for the camera to put a photo in. */
+    fun newPhoto(): File {
+        photoFolder.mkdirs()
+        return File.createTempFile("photo", ".jpg", photoFolder)
+    }
+
+    /** Adds what the camera put in [file]; an empty file means no photo was taken. */
+    fun addPhoto(file: File) {
+        if (file.length() == 0L) {
+            file.delete()
+            return
+        }
+        itemState.update { list ->
+            val number = list.count { isPhoto(it.uri) } + 1
+            list + Picture(nextId++, Uri.fromFile(file), "Photo $number", file.length())
+        }
+    }
+
     fun move(id: Long, by: Int) {
         itemState.update { list ->
             val from = list.indexOfFirst { it.id == id }
@@ -107,6 +130,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun remove(id: Long) {
+        itemState.value.firstOrNull { it.id == id && isPhoto(it.uri) }?.uri?.path?.let { File(it).delete() }
         itemState.update { list -> list.filterNot { it.id == id } }
         thumbnails.remove(id)
     }
@@ -210,6 +234,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
         itemState.value = emptyList()
         workState.value = Work.Idle
         thumbnails.evictAll()
+        photoFolder.deleteRecursively()
     }
 
     private companion object {

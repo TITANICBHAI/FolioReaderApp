@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.doc.DocumentOpener
@@ -353,6 +354,24 @@ class ToolsTest {
         val out = saved(model.work.await { it is Work.Done || it is Work.Failed })
         val data = context.contentResolver.openInputStream(out)!!.use { it.readBytes() }
         assertTrue("${data.size} bytes, the photo had ${file.length()}", data.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun aPhotoFromTheCameraBecomesAPage() = runBlocking {
+        val model = PicturesModel(application)
+        val file = model.newPhoto()
+        // The camera app writes through an address like this one.
+        val address = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        context.contentResolver.openOutputStream(address)!!.use {
+            quadrants(600, 400).compress(Bitmap.CompressFormat.JPEG, 90, it)
+        }
+        model.addPhoto(file)
+        model.items.await { it.size == 1 }
+        model.create("Folio camera test")
+        val pdf = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        assertEquals(1, widths(pdf).size)
+        model.reset()
+        assertTrue("the photo was left behind", !file.exists())
     }
 
     @Test

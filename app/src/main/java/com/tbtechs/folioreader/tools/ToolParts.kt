@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -86,6 +87,8 @@ fun EmptyPrompt(
     body: String,
     button: String,
     modifier: Modifier = Modifier,
+    /** Another way to start: its label and what it does. */
+    second: Pair<String, () -> Unit>? = null,
     onClick: () -> Unit,
 ) {
     Column(
@@ -100,6 +103,9 @@ fun EmptyPrompt(
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
         )
         Button(onClick = onClick) { Text(button) }
+        if (second != null) {
+            OutlinedButton(onClick = second.second, modifier = Modifier.padding(top = 8.dp)) { Text(second.first) }
+        }
     }
 }
 
