@@ -51,7 +51,7 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 /** One side of the top of a tool: what goes in, or what comes out. */
-internal class Side(
+class Side(
     val label: String,
     /** Shown when there is no picture. */
     @param:DrawableRes val icon: Int,
@@ -62,7 +62,7 @@ internal class Side(
 )
 
 /** The kinds of file a tool goes between. */
-internal class Ends(
+class Ends(
     val from: String,
     @param:DrawableRes val fromIcon: Int,
     val to: String,
