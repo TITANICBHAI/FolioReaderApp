@@ -99,14 +99,28 @@ private val WORD = OneFileText(
 
 @Composable
 fun SlidesCompressScreen(model: SlidesCompressModel, onBack: () -> Unit) =
-    OfficeCompressScreen(model, SLIDES, "Videos and sounds are kept as they are.", onBack)
+    OfficeCompressScreen(model, SLIDES, { it.explanation }, "Videos and sounds are kept as they are.", onBack)
 
 @Composable
 fun WordCompressScreen(model: WordCompressModel, onBack: () -> Unit) =
-    OfficeCompressScreen(model, WORD, "A file with few or small pictures has little to lose.", onBack)
+    OfficeCompressScreen(model, WORD, ::forDocuments, "A file with few or small pictures has little to lose.", onBack)
+
+/** The strengths in the words of a document, which is read and printed rather than projected. */
+private fun forDocuments(pictures: SlidePictures) = when (pictures) {
+    SlidePictures.LIGHT -> "Pictures stay sharp when zoomed or printed. Smallest saving."
+    SlidePictures.BALANCED -> "Good for reading on a screen and for ordinary printing."
+    SlidePictures.STRONG -> "Smallest file. Pictures look soft when zoomed or printed."
+    SlidePictures.TARGET, SlidePictures.CUSTOM -> pictures.explanation
+}
 
 @Composable
-private fun OfficeCompressScreen(model: OfficeCompressModel, text: OneFileText, footnote: String, onBack: () -> Unit) {
+private fun OfficeCompressScreen(
+    model: OfficeCompressModel,
+    text: OneFileText,
+    explain: (SlidePictures) -> String,
+    footnote: String,
+    onBack: () -> Unit,
+) {
     val choice by model.choice.collectAsStateWithLifecycle()
     val estimate by model.estimate.collectAsStateWithLifecycle()
     OneFileScreen(
@@ -117,7 +131,7 @@ private fun OfficeCompressScreen(model: OfficeCompressModel, text: OneFileText, 
         Choices(SlidePictures.entries.map { it to it.label }, choice.pictures) { pictures ->
             model.change { it.copy(pictures = pictures) }
         }
-        Hint(choice.pictures.explanation)
+        Hint(explain(choice.pictures))
         if (choice.pictures == SlidePictures.TARGET) {
             TargetSize(
                 choice.target, choice.inMegabytes,

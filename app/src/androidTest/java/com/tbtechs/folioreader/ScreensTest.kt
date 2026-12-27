@@ -3,6 +3,7 @@ package com.tbtechs.folioreader
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.ViewModelProvider
@@ -50,6 +51,9 @@ class ScreensTest {
 
             show(null)
             shoot("screen-tools")
+            // Further down, where the two-way conversions are.
+            repeat(3) { shell("input swipe 540 1900 540 300 200") }
+            shoot("screen-tools-lower")
 
             show(Tool.COMPRESS_WORD)
             shoot("screen-word-empty")
@@ -69,6 +73,12 @@ class ScreensTest {
             shoot("screen-take-off")
         }
         folder.deleteRecursively()
+    }
+
+    private fun shell(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        // Reading to the end waits for the command to finish.
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 
     /** A small copy of what is on the screen, in the same log format as the render tests. */
