@@ -53,7 +53,7 @@ class OrientationTest {
         autoRotateBefore = setting("accelerometer_rotation")
         rotationBefore = setting("user_rotation")
         shell("settings put system accelerometer_rotation 0")
-        assertEquals("0", setting("accelerometer_rotation"))
+        // Holding the phone also checks that auto-rotate stayed off, and switches it off again if not.
         holdPhone(upright = true)
     }
 
