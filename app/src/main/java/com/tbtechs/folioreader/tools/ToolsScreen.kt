@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -48,7 +49,7 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             ) { onOpen(Tool.MERGE) }
             ToolCard(
                 R.drawable.ic_pages, "Organize pages",
-                "Turn, delete and reorder pages, or keep only some of them.",
+                "Add, turn, delete and reorder pages, or keep only some of them.",
             ) { onOpen(Tool.ORGANIZE) }
             ToolCard(
                 R.drawable.ic_split, "Split PDF",
@@ -63,6 +64,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 "Make a presentation smaller to send or upload.",
             ) { onOpen(Tool.COMPRESS_SLIDES) }
             ToolCard(
+                R.drawable.ic_compress, "Compress Word",
+                "Make a document with pictures smaller to send or upload.",
+            ) { onOpen(Tool.COMPRESS_WORD) }
+            ToolCard(
                 R.drawable.ic_numbers, "Page numbers",
                 "Write a number on every page.",
             ) { onOpen(Tool.NUMBERS) }
@@ -70,6 +75,10 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
                 R.drawable.ic_watermark, "Watermark",
                 "Put see-through words across your pages.",
             ) { onOpen(Tool.WATERMARK) }
+            ToolCard(
+                R.drawable.ic_delete, "Take off additions",
+                "Remove page numbers, watermarks or signatures that Folio added.",
+            ) { onOpen(Tool.REMOVE_STAMPS) }
             Heading("Sign and protect")
             ToolCard(
                 R.drawable.ic_sign, "Sign PDF",
@@ -85,24 +94,24 @@ fun ToolsHome(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
             ) { onOpen(Tool.UNLOCK) }
             Heading("Convert")
             ToolCard(
-                R.drawable.ic_images, "Pictures to PDF",
-                "Make a PDF from photos, screenshots or scans.",
-            ) { onOpen(Tool.PICTURES) }
+                R.drawable.ic_doc, "PDF ⇄ Word",
+                "Turn a PDF into a Word file, or a Word file into a PDF.",
+            ) { onOpen(Tool.PDF_TO_WORD) }
             ToolCard(
-                R.drawable.ic_slides, "Documents to PDF",
-                "Make a PDF from a Word, PowerPoint or text file.",
-            ) { onOpen(Tool.TO_PDF) }
+                R.drawable.ic_slides, "PDF ⇄ PowerPoint",
+                "Turn a PDF into slides, or a presentation into a PDF.",
+            ) { onOpen(Tool.PDF_TO_SLIDES) }
             ToolCard(
-                R.drawable.ic_image, "PDF to pictures",
-                "Save pages as JPG or PNG pictures.",
+                R.drawable.ic_images, "PDF ⇄ Pictures",
+                "Save pages as pictures, or make a PDF from photos and scans.",
             ) { onOpen(Tool.PDF_TO_PICTURES) }
             ToolCard(
-                R.drawable.ic_text, "PDF to text",
-                "Save the words of a PDF as a text file.",
+                R.drawable.ic_text, "PDF ⇄ Text",
+                "Take the words out of a PDF, or make a PDF from text.",
             ) { onOpen(Tool.PDF_TO_TEXT) }
             ToolCard(
                 R.drawable.ic_image, "Convert and resize pictures",
-                "JPG, PNG and WebP, smaller or larger, to the size a form asks for.",
+                "Any common format, smaller or larger, to the size a form asks for.",
             ) { onOpen(Tool.RESIZE) }
             Text(
                 "Your files stay on this phone. Results are saved in your Downloads folder, inside “${PendingPdf.FOLDER}”.",
@@ -130,20 +139,39 @@ private fun ToolCard(@DrawableRes icon: Int, title: String, body: String, onClic
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        CardLabel(icon, title, body, Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun CardLabel(@DrawableRes icon: Int, title: String, body: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+/** The same conversion the other way round, for the tools that work both ways. */
+private val Tool.other: Tool?
+    get() = when (this) {
+        Tool.PDF_TO_WORD -> Tool.WORD_TO_PDF
+        Tool.WORD_TO_PDF -> Tool.PDF_TO_WORD
+        Tool.PDF_TO_SLIDES -> Tool.SLIDES_TO_PDF
+        Tool.SLIDES_TO_PDF -> Tool.PDF_TO_SLIDES
+        Tool.PDF_TO_PICTURES -> Tool.PICTURES
+        Tool.PICTURES -> Tool.PDF_TO_PICTURES
+        Tool.PDF_TO_TEXT -> Tool.TEXT_TO_PDF
+        Tool.TEXT_TO_PDF -> Tool.PDF_TO_TEXT
+        else -> null
+    }
 
 /** The screen of one tool, covering the whole window. */
 @Composable
@@ -153,23 +181,54 @@ fun ToolHost(
     organize: OrganizeModel,
     pictures: PicturesModel,
     models: ViewModelProvider,
+    onSwap: (Tool) -> Unit,
     onBack: () -> Unit,
 ) {
-    when (tool) {
-        Tool.MERGE -> MergeScreen(merge, onBack)
-        Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
-        Tool.SPLIT -> SplitScreen(models[SplitModel::class.java], onBack)
-        Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
-        Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
-        Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
-        Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
-        Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
-        Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
-        Tool.PICTURES -> PicturesScreen(pictures, onBack)
-        Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
-        Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
-        Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], onBack)
-        Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], onBack)
-        Tool.TO_PDF -> ToPdfScreen(models[ToPdfModel::class.java], onBack)
+    // Each direction of a conversion keeps its own file and settings while the other one is showing.
+    fun toPdf(kind: String) = models["to-pdf-$kind", ToPdfModel::class.java]
+    fun forget(side: Tool) {
+        when (side) {
+            Tool.PDF_TO_WORD -> models[PdfToWordModel::class.java].reset()
+            Tool.PDF_TO_SLIDES -> models[PdfToSlidesModel::class.java].reset()
+            Tool.PDF_TO_PICTURES -> models[PagePicturesModel::class.java].reset()
+            Tool.PDF_TO_TEXT -> models[PdfTextModel::class.java].reset()
+            Tool.WORD_TO_PDF -> toPdf("word").reset()
+            Tool.SLIDES_TO_PDF -> toPdf("slides").reset()
+            Tool.TEXT_TO_PDF -> toPdf("text").reset()
+            Tool.PICTURES -> pictures.reset()
+            else -> Unit
+        }
+    }
+    val swap: () -> Unit = { tool.other?.let(onSwap) }
+    // Going back to the list forgets both directions, not only the one that is showing.
+    val leave: () -> Unit = {
+        tool.other?.let(::forget)
+        onBack()
+    }
+    val kept = rememberSaveableStateHolder()
+    kept.SaveableStateProvider(tool.name) {
+        when (tool) {
+            Tool.MERGE -> MergeScreen(merge, onBack)
+            Tool.ORGANIZE -> OrganizeScreen(organize, onBack)
+            Tool.SPLIT -> SplitScreen(models[SplitModel::class.java], onBack)
+            Tool.PROTECT -> ProtectScreen(models[ProtectModel::class.java], onBack)
+            Tool.NUMBERS -> PageNumbersScreen(models[PageNumbersModel::class.java], onBack)
+            Tool.WATERMARK -> WatermarkScreen(models[WatermarkModel::class.java], onBack)
+            Tool.REMOVE_STAMPS -> RemoveStampsScreen(models[RemoveStampsModel::class.java], onBack)
+            Tool.RESIZE -> ResizeScreen(models[ResizeModel::class.java], onBack)
+            Tool.SIGN -> SignScreen(models[SignModel::class.java], onBack)
+            Tool.COMPRESS_SLIDES -> SlidesCompressScreen(models[SlidesCompressModel::class.java], onBack)
+            Tool.COMPRESS_WORD -> WordCompressScreen(models[WordCompressModel::class.java], onBack)
+            Tool.COMPRESS -> CompressScreen(models[CompressModel::class.java], onBack)
+            Tool.UNLOCK -> UnlockScreen(models[UnlockModel::class.java], onBack)
+            Tool.PICTURES -> PicturesScreen(pictures, leave, swap)
+            Tool.PDF_TO_PICTURES -> PagePicturesScreen(models[PagePicturesModel::class.java], leave, swap)
+            Tool.PDF_TO_TEXT -> PdfTextScreen(models[PdfTextModel::class.java], leave, swap)
+            Tool.PDF_TO_WORD -> PdfToWordScreen(models[PdfToWordModel::class.java], leave, swap)
+            Tool.PDF_TO_SLIDES -> PdfToSlidesScreen(models[PdfToSlidesModel::class.java], leave, swap)
+            Tool.WORD_TO_PDF -> WordToPdfScreen(toPdf("word"), leave, swap)
+            Tool.SLIDES_TO_PDF -> SlidesToPdfScreen(toPdf("slides"), leave, swap)
+            Tool.TEXT_TO_PDF -> TextToPdfScreen(toPdf("text"), leave, swap)
+        }
     }
 }

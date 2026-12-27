@@ -230,6 +230,11 @@ EXPORT(jint, merge)(JNIEnv *env, jobject self, jlongArray handles, jint out_fd) 
     return result;
 }
 
+EXPORT(jint, append)(JNIEnv *env, jobject self, jlong handle, jlong more, jint out_fd) {
+    (void)env; (void)self;
+    return folio_append(as_doc(handle), as_doc(more), out_fd);
+}
+
 EXPORT(jint, organize)(JNIEnv *env, jobject self, jlong handle, jintArray order, jintArray turns,
                        jboolean force_new, jint out_fd) {
     (void)self;

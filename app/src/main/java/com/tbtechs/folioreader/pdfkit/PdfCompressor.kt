@@ -52,28 +52,12 @@ class PdfCompressor(
         progress: (done: Int, total: Int) -> Unit = { _, _ -> },
         cancelled: () -> Boolean = { false },
     ): CompressReport? {
-        val pages = reader.pages()
-        val sizes = PdfImageSizes(reader)
-        for (page in pages) {
-            if (cancelled()) return null
-            sizes.add(page)
-            // Stored previews of pages and private data of the program that made the file; neither is shown.
-            page.dictionary.remove("Thumb")
-            page.dictionary.remove("PieceInfo")
-        }
-        // A picture no page was seen to draw is judged as if it filled the largest page.
-        val longest = pages.maxOfOrNull { max(it.width, it.height) } ?: 842.0
-
-        val used = reader.reachable()
-        val pictures = ArrayList<Int>()
-        val masks = HashSet<Int>()
-        for (number in used) {
-            val stream = reader.fetch(number) as? PdfStream ?: continue
-            if (reader.nameOf(stream.dictionary["Subtype"]) != "Image") continue
-            pictures.add(number)
-            (stream.dictionary["SMask"] as? PdfReference)?.let { masks.add(it.number) }
-            (stream.dictionary["Mask"] as? PdfReference)?.let { masks.add(it.number) }
-        }
+        val survey = survey(cancelled) ?: return null
+        val used = survey.used
+        val pictures = survey.pictures
+        val masks = survey.masks
+        val sizes = survey.sizes
+        val longest = survey.longest
 
         var changed = 0
         for ((index, number) in pictures.withIndex()) {
@@ -96,6 +80,71 @@ class PdfCompressor(
         PdfWriter(reader).write(output)
         progress(pictures.size, pictures.size)
         return CompressReport(pictures.size, changed)
+    }
+
+    private class Survey(
+        val used: Iterable<Int>,
+        val pictures: List<Int>,
+        val masks: Set<Int>,
+        val sizes: PdfImageSizes,
+        val longest: Double,
+    )
+
+    /** Finds the pictures and how large each is drawn. Null if [cancelled]. */
+    private fun survey(cancelled: () -> Boolean): Survey? {
+        val pages = reader.pages()
+        val sizes = PdfImageSizes(reader)
+        for (page in pages) {
+            if (cancelled()) return null
+            sizes.add(page)
+            // Stored previews of pages and private data of the program that made the file; neither is shown.
+            page.dictionary.remove("Thumb")
+            page.dictionary.remove("PieceInfo")
+        }
+        // A picture no page was seen to draw is judged as if it filled the largest page.
+        val longest = pages.maxOfOrNull { max(it.width, it.height) } ?: 842.0
+
+        val used = reader.reachable()
+        val pictures = ArrayList<Int>()
+        val masks = HashSet<Int>()
+        for (number in used) {
+            val stream = reader.fetch(number) as? PdfStream ?: continue
+            if (reader.nameOf(stream.dictionary["Subtype"]) != "Image") continue
+            pictures.add(number)
+            (stream.dictionary["SMask"] as? PdfReference)?.let { masks.add(it.number) }
+            (stream.dictionary["Mask"] as? PdfReference)?.let { masks.add(it.number) }
+        }
+        return Survey(used, pictures, masks, sizes, longest)
+    }
+
+    /**
+     * About how many bytes [compress] would make of a document of [plainSize] bytes, from trying a few of its
+     * pictures. Null if [cancelled]. The reader is used up: it can't compress afterwards.
+     */
+    fun estimate(plainSize: Long, cancelled: () -> Boolean = { false }): Long? {
+        val survey = survey(cancelled) ?: return null
+        val candidates = survey.pictures.filter { it !in survey.masks }
+            .mapNotNull { number -> (reader.fetch(number) as? PdfStream)?.let { number to it.data.length.toLong() } }
+            .sortedByDescending { it.second }
+        val all = candidates.sumOf { it.second }
+        if (all == 0L) return plainSize
+        var tried = 0L
+        var saved = 0L
+        // Spread over the list from the largest down, since the large ones decide the result.
+        val count = minOf(SAMPLE, candidates.size)
+        for (i in 0 until count) {
+            if (cancelled()) return null
+            val (number, before) = candidates[i * candidates.size / count]
+            val stream = reader.fetch(number) as? PdfStream ?: continue
+            tried += before
+            try {
+                if (recode(stream, survey.sizes.drawn[number], survey.longest)) saved += before - stream.data.length
+            } catch (e: OutOfMemoryError) {
+                // It would stay as it is.
+            }
+        }
+        if (tried == 0L) return plainSize
+        return (plainSize - (saved.toDouble() / tried * all).toLong()).coerceAtLeast(1024)
     }
 
     private fun recode(stream: PdfStream, drawn: FloatArray?, longest: Double): Boolean {
@@ -201,6 +250,9 @@ class PdfCompressor(
     }
 
     private companion object {
+        /** How many pictures an estimate tries. */
+        const val SAMPLE = 6
+
         /** Smaller pictures are not worth it, and are often patterns that blur badly. */
         const val MIN_SIDE = 48
         const val MAX_DOTS = 40_000_000L

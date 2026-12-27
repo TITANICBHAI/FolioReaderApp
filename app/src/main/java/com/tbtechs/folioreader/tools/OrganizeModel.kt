@@ -3,6 +3,7 @@ package com.tbtechs.folioreader.tools
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /** One page of the file being edited: which page of the original it is, and how far it is turned. */
 data class PageEntry(val source: Int, val turns: Int = 0)
@@ -41,6 +44,8 @@ data class OrganizeState(
     val canUndo: Boolean = false,
     val encrypted: Boolean = false,
     val message: String? = null,
+    /** Pages are being added from somewhere else. */
+    val adding: Boolean = false,
 )
 
 /**
@@ -54,6 +59,14 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
     private var password: String? = null
     private var document: PdfDocument? = null
     private val undoStack = ArrayDeque<List<PageEntry>>()
+
+    /** How many pages the chosen file has; higher page numbers were added from elsewhere. */
+    private var originalCount = 0
+
+    /** A working copy that holds the chosen file's pages followed by the added ones. */
+    private var combined: File? = null
+    private var copies = 0
+    private val folder get() = File(context.cacheDir, "organize")
 
     private val stateFlow = MutableStateFlow(OrganizeState())
     private val workState = MutableStateFlow<Work>(Work.Idle)
@@ -113,6 +126,8 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
         thumbnails.evictAll()
         undoStack.clear()
         password = typed
+        originalCount = file.pageCount
+        dropCopies()
         stateFlow.value = OrganizeState(
             stage = Stage.Editing,
             name = name,
@@ -235,14 +250,154 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
         stateFlow.update { it.copy(message = null) }
     }
 
+    // ---- adding pages ----
+
+    /** Adds every page of another PDF. */
+    fun addPdf(other: Uri) = addPages {
+        val (name, _) = describeFile(context, other)
+        val more = try {
+            DocumentOpener.openPdf(context, other, name, null)
+        } catch (e: PdfException) {
+            if (!e.needsPassword) throw e
+            throw CannotAdd("That PDF has a password. Take it off first with Remove password.")
+        }
+        if (!more.canAssemble) {
+            more.close()
+            throw CannotAdd("Its owner doesn’t allow taking pages from that PDF.")
+        }
+        more
+    }
+
+    /** Adds a picture as a page of its own shape. */
+    fun addPicture(picture: Uri) = addPages { scratch ->
+        val (name, size) = describeFile(context, picture)
+        PicturePdf.convert(
+            context, listOf(Picture(0, picture, name, size)),
+            ImageOptions(PageSize.PICTURE, Margin.NONE, Quality.HIGH),
+            { writable(scratch) }, memoryBudget(context), shouldStop = { false }, onProgress = {},
+        )
+        openFile(scratch)
+    }
+
+    /** Adds an empty page as large as the one it follows. */
+    fun addBlank() {
+        val s = stateFlow.value
+        val beside = s.pages.getOrNull(insertionPoint(s) - 1) ?: return
+        val doc = document ?: return
+        var width = doc.pageWidth(beside.source)
+        var height = doc.pageHeight(beside.source)
+        if (beside.turns % 2 != 0) width = height.also { height = width }
+        addPages { scratch ->
+            val blank = android.graphics.pdf.PdfDocument()
+            try {
+                val info = android.graphics.pdf.PdfDocument.PageInfo.Builder(
+                    width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1), 1,
+                ).create()
+                blank.finishPage(blank.startPage(info))
+                scratch.outputStream().use { blank.writeTo(it) }
+            } finally {
+                blank.close()
+            }
+            openFile(scratch)
+        }
+    }
+
+    private class CannotAdd(message: String) : IOException(message)
+
+    private class Joined(val file: File, val document: PdfFile, val added: Int)
+
+    private fun writable(file: File) = ParcelFileDescriptor.open(
+        file,
+        ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE,
+    )
+
+    private fun openFile(file: File): PdfFile = DocumentOpener.openPdf(context, Uri.fromFile(file), file.name, null)
+
+    /** New pages go after the last selected one, or at the end when none is selected. */
+    private fun insertionPoint(s: OrganizeState): Int {
+        val last = s.pages.indexOfLast { it.source in s.selected }
+        return if (last < 0) s.pages.size else last + 1
+    }
+
+    /** Joins the PDF that [addition] opens onto the working copy, then puts its pages into the list. */
+    private fun addPages(addition: (scratch: File) -> PdfFile) {
+        val picked = uri ?: return
+        val s = stateFlow.value
+        if (s.stage != Stage.Editing || s.adding || workState.value is Work.Running) return
+        val before = combined
+        val typed = password
+        stateFlow.update { it.copy(adding = true) }
+        viewModelScope.launch {
+            val outcome: Any = withContext(Dispatchers.IO) {
+                val scratch = File(folder.apply { mkdirs() }, "addition.pdf")
+                val next = File(folder, "copy-${++copies}.pdf")
+                try {
+                    val added = addition(scratch).use { more ->
+                        // A fresh handle: joining changes the document it works on.
+                        val base = if (before == null) {
+                            DocumentOpener.openPdf(context, picked, s.name, typed)
+                        } else {
+                            openFile(before)
+                        }
+                        base.use { writable(next).use { out -> PdfTools.append(base, more, out) } }
+                        more.pageCount
+                    }
+                    Joined(next, openFile(next), added)
+                } catch (e: CannotAdd) {
+                    next.delete()
+                    e.message.orEmpty()
+                } catch (e: IOException) {
+                    next.delete()
+                    DocumentOpener.explain(e)
+                } catch (e: RuntimeException) {
+                    next.delete()
+                    DocumentOpener.explain(e)
+                } catch (e: OutOfMemoryError) {
+                    next.delete()
+                    DocumentOpener.explain(e)
+                } finally {
+                    scratch.delete()
+                }
+            }
+            if (outcome is Joined) {
+                // On the thread that draws thumbnails, so that none is being drawn from the document that closes.
+                withContext(renderer) {
+                    document?.close()
+                    document = PdfDocument(outcome.document)
+                }
+                val old = outcome.document.pageCount - outcome.added
+                before?.delete()
+                combined = outcome.file
+                val entries = List(outcome.added) { PageEntry(old + it) }
+                val at = insertionPoint(stateFlow.value)
+                edit { pages -> pages.subList(0, at) + entries + pages.subList(at, pages.size) }
+                stateFlow.update {
+                    it.copy(
+                        adding = false, selected = entries.mapTo(HashSet()) { entry -> entry.source },
+                        message = "Added ${countOf(outcome.added, "page")} at page ${at + 1}.",
+                    )
+                }
+            } else {
+                stateFlow.update { it.copy(adding = false, message = outcome as String) }
+            }
+        }
+    }
+
+    private fun dropCopies() {
+        combined = null
+        folder.deleteRecursively()
+    }
+
     // ---- saving ----
 
     fun save(fileName: String, onlySelected: Boolean) {
         val s = stateFlow.value
         val picked = uri ?: return
         val chosen = if (onlySelected) s.pages.filter { it.source in s.selected } else s.pages
-        if (chosen.isEmpty() || workState.value is Work.Running) return
+        if (chosen.isEmpty() || s.adding || workState.value is Work.Running) return
         val typed = password
+        // The working copy is only needed when pages from elsewhere are among those being saved.
+        val joined = combined?.takeIf { chosen.any { it.source >= originalCount } }
         workState.value = Work.Running(0, 0)
         viewModelScope.launch {
             workState.value = withContext(Dispatchers.IO) {
@@ -254,10 +409,11 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
                 }
                 try {
                     // A fresh handle: writing changes the document it works on.
-                    val source = DocumentOpener.openPdf(context, picked, s.name, typed)
+                    val source = if (joined == null) DocumentOpener.openPdf(context, picked, s.name, typed) else openFile(joined)
                     file = source
                     val order = IntArray(chosen.size) { chosen[it].source }
                     val turns = IntArray(chosen.size) { chosen[it].turns }
+                    // The working copy has no password even when the chosen file has one.
                     output.openForWriting().use { PdfTools.organize(source, order, turns, it, forceNew = source.isEncrypted) }
                     Work.Done(output.commit())
                 } catch (e: IOException) {
@@ -288,6 +444,7 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
         password = null
         undoStack.clear()
         thumbnails.evictAll()
+        dropCopies()
         stateFlow.value = OrganizeState()
         workState.value = Work.Idle
     }
@@ -295,6 +452,7 @@ class OrganizeModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         document?.close()
         document = null
+        dropCopies()
     }
 
     private companion object {

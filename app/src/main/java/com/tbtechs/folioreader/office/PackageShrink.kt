@@ -19,6 +19,7 @@ object PackageShrink {
     private const val SMALLEST_WORTH_REDOING = 24 * 1024
     private const val LARGEST_PICTURE = 64 * 1024 * 1024
     private const val MOST_ENTRIES = 30_000
+    private const val SAMPLE = 6
 
     /** Far more than any real presentation unpacks to; a file that does is built to fill the phone. */
     private const val MOST_UNPACKED = 3L shl 30
@@ -71,6 +72,32 @@ object PackageShrink {
             out.finish()
         }
         return Report(seen, shrunk)
+    }
+
+    /**
+     * About how many bytes [shrink] would make of [source], from trying a few of its pictures on [picture].
+     * [step] may throw to stop.
+     */
+    fun estimate(source: File, step: () -> Unit = {}, picture: (name: String, data: ByteArray) -> ByteArray?): Long {
+        ZipFile(source).use { zip ->
+            val pictures = zip.entries().toList()
+                .filter { isPicture(it.name) && it.size in SMALLEST_WORTH_REDOING.toLong()..LARGEST_PICTURE.toLong() }
+                .sortedByDescending { it.size }
+            val all = pictures.sumOf { it.size }
+            var tried = 0L
+            var saved = 0L
+            val count = minOf(SAMPLE, pictures.size)
+            for (i in 0 until count) {
+                step()
+                val entry = pictures[i * pictures.size / count]
+                val data = zip.getInputStream(entry).use { read(it, LARGEST_PICTURE) }
+                tried += data.size
+                val smaller = picture(entry.name, data)
+                if (smaller != null && smaller.size < data.size) saved += data.size - smaller.size
+            }
+            if (tried == 0L) return source.length()
+            return (source.length() - (saved.toDouble() / tried * all).toLong()).coerceAtLeast(1024)
+        }
     }
 
     private fun read(input: InputStream, most: Int): ByteArray {

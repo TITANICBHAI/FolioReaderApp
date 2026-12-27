@@ -19,11 +19,24 @@ drawn.
 
 ## Tools
 
-- Change a PDF: merge, organize pages, split, compress, page numbers, watermark
-- Compress PowerPoint
+- Change a PDF: merge, organize pages (including adding pages from another PDF, a
+  picture or a blank page), split, page numbers, watermark, and taking off the
+  numbers, watermarks or signatures that Folio added
+- Compress PDF, PowerPoint and Word files, by strength or to a size you type. The
+  expected size is shown before saving
 - Sign, add a password, remove a password (when you know it)
-- Convert: pictures to PDF, documents to PDF, PDF to pictures, PDF to text,
-  convert and resize pictures
+- Convert in both directions: PDF and Word, PDF and PowerPoint, PDF and pictures,
+  PDF and text. Each pair is one screen: what you have on the left, what you get
+  on the right with its expected size, and a button between them that turns it
+  round. Pictures for a PDF can be taken with the camera app. The pictures stored
+  inside a PDF can be saved out of it
+- Pictures: resize (exact pixels, percent or a file size) and save as JPG, PNG,
+  WebP, GIF, BMP, TIFF or ICO, plus HEIC and AVIF on phones that can write them
+
+PDF to Word and PDF to PowerPoint give a choice. "Looks the same" puts each page
+in as a picture, which cannot be edited. "Editable" keeps the text only: the
+layout shifts, pictures and drawings are left out, and a page without text goes
+in as a picture.
 
 Files stay on the phone. Results are saved in `Downloads/Folio`.
 

@@ -67,7 +67,9 @@ class MainActivity : ComponentActivity() {
                 val open = tool
                 if (open != null) {
                     val models = ViewModelProvider(this)
-                    ToolHost(open, merge, organize, pictures, models) { main.tool.value = null }
+                    ToolHost(open, merge, organize, pictures, models, onSwap = { main.tool.value = it }) {
+                        main.tool.value = null
+                    }
                 } else {
                     BackHandler(enabled = tab != Tab.FILES) { main.tab.value = Tab.FILES }
                     Scaffold(

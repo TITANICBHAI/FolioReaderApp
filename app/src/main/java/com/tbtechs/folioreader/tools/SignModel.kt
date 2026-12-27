@@ -13,6 +13,7 @@ import com.tbtechs.folioreader.pdfkit.Placement
 import com.tbtechs.folioreader.pdfkit.addPicture
 import com.tbtechs.folioreader.pdfkit.shownHeight
 import com.tbtechs.folioreader.pdfkit.shownWidth
+import com.tbtechs.folioreader.pdfkit.StampKind
 import com.tbtechs.folioreader.pdfkit.stampPicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,7 +145,7 @@ class SignModel(application: Application) : PdfEditModel<SignChoice>(application
                 val result = File(folder, "result.pdf")
                 PdfEdit.edit(file, folder, result) {
                     val image = addPicture(width, height, rgb, alpha)
-                    stampPicture(intArrayOf(wanted.pageOf(chosen.pages)), image) { page ->
+                    stampPicture(intArrayOf(wanted.pageOf(chosen.pages)), image, StampKind.SIGNATURE) { page ->
                         val across = page.shownWidth
                         val up = page.shownHeight
                         val wide = across * wanted.width

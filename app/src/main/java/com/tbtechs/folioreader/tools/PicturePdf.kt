@@ -42,7 +42,8 @@ object PicturePdf {
         context: Context,
         pictures: List<Picture>,
         options: ImageOptions,
-        output: PendingPdf,
+        /** Opens the file the PDF goes into, once it is known that there is something to write. */
+        output: () -> ParcelFileDescriptor,
         budget: Long,
         shouldStop: () -> Boolean,
         onProgress: (done: Int) -> Unit,
@@ -88,9 +89,52 @@ object PicturePdf {
                     onProgress(index + 1)
                 }
                 if (pdf.pageCount == 0) throw IOException("None of these pictures could be read.")
-                output.openForWriting().use { pdf.save(it) }
+                output().use { pdf.save(it) }
                 ConversionReport(pdf.pageCount, skipped)
             }
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    /**
+     * About how large [convert]'s PDF would be, from preparing a few of the pictures. [check] may throw to stop.
+     * Returns the size and whether it is a guess from only some of them.
+     */
+    fun estimate(context: Context, pictures: List<Picture>, options: ImageOptions, check: () -> Unit): Pair<Long, Boolean> {
+        val work = File(File(context.cacheDir, "tools"), "estimate")
+        work.mkdirs()
+        val source = File(work, "source")
+        val converted = File(work, "converted.jpg")
+        return try {
+            val tried = PictureSizing.sample(pictures.size, 3)
+            var made = 0L
+            var read = 0L
+            var count = 0
+            for (at in tried) {
+                check()
+                val picture = pictures[at]
+                try {
+                    copyTo(context, picture.uri, source)
+                    val prepared = prepare(source, converted, options.quality) ?: continue
+                    made += prepared.file.length()
+                    read += picture.size.coerceAtLeast(0)
+                    count++
+                } catch (e: IOException) {
+                    // It would be left out of the PDF.
+                } catch (e: SecurityException) {
+                    // The same.
+                }
+            }
+            if (count == 0) throw IOException("None of these pictures could be read.")
+            val total = pictures.sumOf { it.size.coerceAtLeast(0) }
+            val data = if (count < pictures.size && read > 0 && total > 0) {
+                (made.toDouble() / read * total).toLong()
+            } else {
+                made / count * pictures.size
+            }
+            // Each page adds a few hundred bytes around its picture.
+            (data + 600L * pictures.size) to (count < pictures.size)
         } finally {
             work.deleteRecursively()
         }

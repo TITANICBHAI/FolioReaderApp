@@ -162,12 +162,14 @@ internal fun drawPdf(
     output: OutputStream,
     stopped: () -> Boolean,
     progress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    /** Which pages to draw, counted from 0; all of them unless said. */
+    pages: IntArray = IntArray(document.pageCount) { it },
 ) {
     val pdf = PlatformPdf()
     try {
-        for (index in 0 until document.pageCount) {
+        for ((done, index) in pages.withIndex()) {
             if (stopped()) return
-            progress(index, document.pageCount)
+            progress(done, pages.size)
             val width = document.pageWidth(index)
             val height = document.pageHeight(index)
             // Keep pages no bigger than A4's long side; pictures can be thousands of points.

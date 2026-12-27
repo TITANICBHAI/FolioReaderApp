@@ -12,12 +12,19 @@ import com.tbtechs.folioreader.doc.DocumentOpener
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -42,6 +49,39 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
     // Two at a time keeps a long list from starting a hundred decoders.
     private val decoders: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(2)
 
+    private val estimateState = MutableStateFlow<Estimate>(Estimate.None)
+    val estimate: StateFlow<Estimate> get() = estimateState
+    private val estimator = Dispatchers.IO.limitedParallelism(1)
+
+    init {
+        viewModelScope.launch {
+            val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
+            combine(itemState, optionState, idle) { pictures, chosen, free -> Triple(pictures, chosen, free) }
+                .collectLatest { (pictures, chosen, free) ->
+                    if (pictures.isEmpty() || !free) {
+                        estimateState.value = Estimate.None
+                        return@collectLatest
+                    }
+                    estimateState.value = Estimate.Working
+                    delay(400)
+                    estimateState.value = withContext(estimator) {
+                        try {
+                            val (bytes, guess) = PicturePdf.estimate(context, pictures, chosen) { ensureActive() }
+                            Estimate.Size(bytes, guess, 0, 0, emptyList())
+                        } catch (e: IOException) {
+                            Estimate.None
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: RuntimeException) {
+                            Estimate.None
+                        } catch (e: OutOfMemoryError) {
+                            Estimate.None
+                        }
+                    }
+                }
+        }
+    }
+
     fun add(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
@@ -52,6 +92,28 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             itemState.update { it + added }
+        }
+    }
+
+    private val photoFolder get() = File(context.cacheDir, "camera")
+
+    private fun isPhoto(uri: Uri) = uri.scheme == "file" && uri.path?.startsWith(photoFolder.path + "/") == true
+
+    /** An empty file for the camera to put a photo in. */
+    fun newPhoto(): File {
+        photoFolder.mkdirs()
+        return File.createTempFile("photo", ".jpg", photoFolder)
+    }
+
+    /** Adds what the camera put in [file]; an empty file means no photo was taken. */
+    fun addPhoto(file: File) {
+        if (file.length() == 0L) {
+            file.delete()
+            return
+        }
+        itemState.update { list ->
+            val number = list.count { isPhoto(it.uri) } + 1
+            list + Picture(nextId++, Uri.fromFile(file), "Photo $number", file.length())
         }
     }
 
@@ -68,6 +130,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun remove(id: Long) {
+        itemState.value.firstOrNull { it.id == id && isPhoto(it.uri) }?.uri?.path?.let { File(it).delete() }
         itemState.update { list -> list.filterNot { it.id == id } }
         thumbnails.remove(id)
     }
@@ -120,7 +183,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
                     }
                     try {
                         val report = PicturePdf.convert(
-                            context, list, chosen, output, memoryBudget(context),
+                            context, list, chosen, output::openForWriting, memoryBudget(context),
                             shouldStop = { !isActive },
                             onProgress = { done -> workState.value = Work.Running(done, list.size) },
                         )
@@ -171,6 +234,7 @@ class PicturesModel(application: Application) : AndroidViewModel(application) {
         itemState.value = emptyList()
         workState.value = Work.Idle
         thumbnails.evictAll()
+        photoFolder.deleteRecursively()
     }
 
     private companion object {

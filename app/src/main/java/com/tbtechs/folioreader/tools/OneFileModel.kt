@@ -1,20 +1,29 @@
 package com.tbtechs.folioreader.tools
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tbtechs.folioreader.data.describeFile
 import com.tbtechs.folioreader.doc.DocumentOpener
+import com.tbtechs.folioreader.doc.OpenResult
+import com.tbtechs.folioreader.doc.renderThumbnail
 import com.tbtechs.folioreader.engine.PdfException
 import com.tbtechs.folioreader.engine.PdfFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +65,8 @@ class Progress(private val scope: CoroutineScope, private val state: MutableStat
     }
 }
 
+private const val PREVIEW_WIDTH = 360
+
 /** What the tools that work on one file share: choosing it, asking for its password, running and reporting. */
 abstract class OneFileModel(application: Application) : AndroidViewModel(application) {
     protected val context: Application get() = getApplication()
@@ -67,6 +78,61 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
 
     val source: StateFlow<Picked> get() = sourceState
     val work: StateFlow<Work> get() = workState
+
+    private val previewState = MutableStateFlow<Bitmap?>(null)
+
+    /** The first page of the chosen file, drawn small; null while there is no picture of it. */
+    val preview: StateFlow<Bitmap?> get() = previewState
+
+    init {
+        viewModelScope.launch {
+            sourceState.collectLatest { source ->
+                previewState.value = null
+                if (source is Picked.Ready) previewState.value = withContext(Dispatchers.IO) { firstPage(source) }
+            }
+        }
+    }
+
+    private fun firstPage(source: Picked.Ready): Bitmap? {
+        val opened = DocumentOpener.open(context, source.uri, source.name, source.password)
+        if (opened !is OpenResult.Success) return null
+        return opened.document.use { if (it.pageCount > 0) renderThumbnail(it, 0, PREVIEW_WIDTH) else null }
+    }
+
+    /**
+     * What running the tool would give, kept up to date as the file and [choices] change. [tryOut] works it
+     * out on a background thread and calls [check] often, which stops it when it is no longer wanted.
+     */
+    protected fun <C> estimating(choices: Flow<C>, tryOut: (Picked.Ready, C, check: () -> Unit) -> Estimate): StateFlow<Estimate> {
+        val state = MutableStateFlow<Estimate>(Estimate.None)
+        val worker = Dispatchers.IO.limitedParallelism(1)
+        viewModelScope.launch {
+            val idle = workState.map { it !is Work.Running }.distinctUntilChanged()
+            combine(sourceState, choices, idle) { source, choice, free -> Triple(source, choice, free) }
+                .collectLatest { (source, choice, free) ->
+                    if (source !is Picked.Ready || !free) {
+                        state.value = Estimate.None
+                        return@collectLatest
+                    }
+                    state.value = Estimate.Working
+                    delay(400)
+                    state.value = withContext(worker) {
+                        try {
+                            tryOut(source, choice) { ensureActive() }
+                        } catch (e: IOException) {
+                            Estimate.None
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: RuntimeException) {
+                            Estimate.None
+                        } catch (e: OutOfMemoryError) {
+                            Estimate.None
+                        }
+                    }
+                }
+        }
+        return state
+    }
 
     fun open(uri: Uri) {
         check(uri, null)
@@ -118,6 +184,11 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
     /** Runs [task] on the chosen file in the background; what it returns, or how it failed, is shown. */
     protected fun start(task: (Picked.Ready, Progress) -> Work) {
         val chosen = sourceState.value as? Picked.Ready ?: return
+        startWork { progress -> task(chosen, progress) }
+    }
+
+    /** Like [start], for work that needs no chosen file. */
+    protected fun startWork(task: (Progress) -> Work) {
         if (workState.value is Work.Running) return
         workState.value = Work.Running(0, 0)
         job = viewModelScope.launch {
@@ -125,7 +196,7 @@ abstract class OneFileModel(application: Application) : AndroidViewModel(applica
                 workState.value = withContext(Dispatchers.IO) {
                     val progress = Progress(this, workState)
                     try {
-                        val result = task(chosen, progress)
+                        val result = task(progress)
                         progress.stopIfCancelled()
                         result
                     } catch (e: IOException) {

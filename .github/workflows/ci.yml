@@ -65,6 +65,18 @@ jobs:
         if: always()
         run: python3 .github/scripts/test-summary.py app/build/test-results/testDebugUnitTest | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Check the pictures the unit tests wrote with another image library
+        run: |
+          python3 -m pip install -q pillow
+          python3 .github/scripts/check-pictures.py app/build/picture-test
+
+      - name: Check the Word and PowerPoint files the unit tests wrote with other programs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer libreoffice-impress qpdf > /dev/null
+          python3 -m pip install -q python-docx python-pptx
+          python3 .github/scripts/check-office.py app/build/office-test
+
       - name: Check the PDFs the unit tests wrote with qpdf
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qpdf > /dev/null
@@ -170,7 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 36]
+        api: [29, 35, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

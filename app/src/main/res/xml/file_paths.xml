@@ -2,5 +2,7 @@
 <paths>
     <!-- Only files Folio prepares for sharing. -->
     <cache-path name="share" path="share/" />
+    <!-- Where the camera app puts a photo that is taken for a PDF. -->
+    <cache-path name="camera" path="camera/" />
     <files-path name="copies" path="copies/" />
 </paths>

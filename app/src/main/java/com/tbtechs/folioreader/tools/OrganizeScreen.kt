@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -86,7 +88,7 @@ fun OrganizeScreen(model: OrganizeModel, onBack: () -> Unit) {
 
     val leave: () -> Unit = {
         when {
-            work is Work.Running -> Unit
+            work is Work.Running || state.adding -> Unit
             state.stage == Stage.Editing && state.canUndo -> discarding = true
             else -> {
                 model.reset()
@@ -101,7 +103,7 @@ fun OrganizeScreen(model: OrganizeModel, onBack: () -> Unit) {
             EmptyPrompt(
                 icon = R.drawable.ic_pages,
                 title = "Rearrange a PDF",
-                body = "Turn pages, delete them or put them in a new order. Your original file is never changed.",
+                body = "Turn pages, delete them, add more or put them in a new order. Your original file is never changed.",
                 button = "Choose a PDF",
                 modifier = Modifier.padding(padding),
             ) { picker.launch(arrayOf("application/pdf")) }
@@ -194,19 +196,22 @@ private fun Editor(
         onBack = onLeave,
         snackbars = snackbars,
         actions = {
-            ToolButton(R.drawable.ic_undo, "Undo", enabled = state.canUndo) { model.undo() }
+            ToolButton(R.drawable.ic_undo, "Undo", enabled = state.canUndo && !state.adding) { model.undo() }
+            AddPages(model, enabled = !state.adding)
             if (picked == 0) {
                 ToolButton(R.drawable.ic_select_all, "Select all pages") { model.selectAll() }
             } else {
                 ToolButton(R.drawable.ic_deselect, "Clear selection") { model.selectNone() }
             }
-            TextButton(onClick = onSave) { Text("Save") }
+            TextButton(onClick = onSave, enabled = !state.adding) { Text("Save") }
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     Text(
-                        if (picked == 0) {
+                        if (state.adding) {
+                            "Adding pages…"
+                        } else if (picked == 0) {
                             "${countOf(state.pages.size, "page")} · tap pages to select them"
                         } else {
                             "${countOf(picked, "page")} selected of ${state.pages.size}"
@@ -244,6 +249,44 @@ private fun Editor(
                     onToggle = { model.toggle(entry.source) },
                 )
             }
+        }
+    }
+}
+
+/** The button that adds pages from another PDF, a picture, or an empty one. */
+@Composable
+private fun AddPages(model: OrganizeModel, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val pdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.addPdf(uri)
+    }
+    val picture = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.addPicture(uri)
+    }
+    Box {
+        ToolButton(R.drawable.ic_add, "Add pages", enabled = enabled) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Pages from a PDF") },
+                onClick = {
+                    open = false
+                    pdf.launch(arrayOf("application/pdf"))
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("A picture") },
+                onClick = {
+                    open = false
+                    picture.launch(arrayOf("image/*"))
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("A blank page") },
+                onClick = {
+                    open = false
+                    model.addBlank()
+                },
+            )
         }
     }
 }

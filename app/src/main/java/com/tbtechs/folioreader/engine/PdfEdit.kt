@@ -9,6 +9,20 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 object PdfEdit {
+    /** Answers [question] about [source] from a plain copy of it made in [workFolder]. */
+    fun <T> read(source: PdfFile, workFolder: File, question: PdfReader.() -> T): T {
+        workFolder.mkdirs()
+        val plain = File.createTempFile("plain", ".pdf", workFolder)
+        try {
+            ParcelFileDescriptor.open(
+                plain, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE,
+            ).use { PdfTools.savePlain(source, it) }
+            return RandomAccessFile(plain, "r").use { PdfReader.open(it).question() }
+        } finally {
+            plain.delete()
+        }
+    }
+
     /**
      * Writes a copy of [source] to [target] with [change] made to it, protected by [encryption] when given,
      * using [workFolder] for temporary files. The copy is then opened, with [password], to make sure it has

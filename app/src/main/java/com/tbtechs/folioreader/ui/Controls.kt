@@ -74,6 +74,8 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Un
                 selected = value == selected,
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                // With five there is no room for the tick beside the word; the colour still marks the choice.
+                icon = { if (options.size < 5) SegmentedButtonDefaults.Icon(value == selected) },
             ) {
                 Text(label, maxLines = 1)
             }

@@ -39,38 +39,126 @@ internal fun pdfReal(value: Double): String {
 
 private fun matrix(values: DoubleArray) = values.joinToString(" ") { pdfReal(it) }
 
-/**
- * Draws [operators] over [page]; they work in shown-page coordinates. [kind] and [resource] name the font or
- * picture they use, such as "Font" and a reference to it.
- */
-private fun PdfReader.drawOver(page: PdfPage, kind: String, resource: PdfReference, operators: (String) -> String) {
-    // The page may share these with other pages, so it gets its own copy to add to.
-    val resources = PdfDictionary(LinkedHashMap(page.resources.entries))
-    val group = PdfDictionary(LinkedHashMap(dictionaryOf(resources[kind])?.entries ?: emptyMap()))
-    var index = 1
-    while (group["Folio$index"] != null) index++
-    val name = "Folio$index"
-    group[name] = resource
-    resources[kind] = group
-    page.dictionary["Resources"] = resources
+private fun PdfReader.plainStream(text: String, dictionary: PdfDictionary = PdfDictionary()) =
+    add(PdfStream(dictionary, PdfData.Memory(text.toByteArray(Charsets.ISO_8859_1))))
 
-    fun plain(text: String) = add(
-        PdfStream(PdfDictionary(), PdfData.Memory(text.toByteArray(Charsets.ISO_8859_1))),
-    )
-
+private fun PdfReader.contentsOf(page: PdfPage): List<PdfObject> {
     val contents = page.dictionary["Contents"]
-    val before = when (val found = resolve(contents)) {
+    return when (val found = resolve(contents)) {
         is PdfArray -> found.items.toList()
         is PdfStream -> listOf(contents!!)
         else -> emptyList()
     }
+}
+
+/**
+ * Draws [operators] over [page]; they work in shown-page coordinates. [group] and [resource] name the font or
+ * picture they use, such as "Font" and a reference to it. What is drawn goes in a part of its own, marked with
+ * [stamp], so that it can be taken off again.
+ */
+private fun PdfReader.drawOver(
+    page: PdfPage,
+    stamp: StampKind,
+    group: String,
+    resource: PdfReference,
+    operators: (String) -> String,
+) {
+    // The page may share these with other pages, so it gets its own copy to add to.
+    val resources = PdfDictionary(LinkedHashMap(page.resources.entries))
+    val names = PdfDictionary(LinkedHashMap(dictionaryOf(resources[group])?.entries ?: emptyMap()))
+    var index = 1
+    while (names["Folio$index"] != null) index++
+    val name = "Folio$index"
+    names[name] = resource
+    resources[group] = names
+    page.dictionary["Resources"] = resources
+
     // What the page draws itself is fenced off, so that it can't move or recolour what is added.
-    val after = "Q\nq\n${matrix(page.shownMatrix())} cm\n${operators(name)}\nQ\n"
+    val mark = PdfDictionary()
+    mark[STAMP_KEY] = PdfName(stamp.mark)
     val all = ArrayList<PdfObject>()
-    all.add(plain("q\n"))
-    all.addAll(before)
-    all.add(plain("\n$after"))
+    all.add(plainStream("q\n"))
+    all.addAll(contentsOf(page))
+    all.add(plainStream("\nQ\n"))
+    all.add(plainStream("q\n${matrix(page.shownMatrix())} cm\n${operators(name)}\nQ\n", mark))
     page.dictionary["Contents"] = PdfArray(all)
+}
+
+// ------------------------------------------------------------------ taking them off again
+
+/** The things Folio draws on top of pages. */
+enum class StampKind(val mark: String) {
+    NUMBERS("Numbers"),
+    WATERMARK("Watermark"),
+    SIGNATURE("Signature"),
+
+    /** A watermark or a signature from a version of Folio that didn't write down which it was. */
+    PICTURE("Picture"),
+}
+
+private const val STAMP_KEY = "FolioStamp"
+private const val LONGEST_STAMP = 1024
+private const val REAL = """-?\d+(?:\.\d+)?"""
+
+/**
+ * Exactly what [drawOver] writes, and what its first version wrote, which began by closing the fence itself.
+ * Group 1 is that closing, group 2 the font of a number, group 3 the name of a picture.
+ */
+private val STAMP = Regex(
+    """\s*(Q\s+)?q\s+(?:$REAL\s+){6}cm\s+""" +
+        """(?:(?:$REAL\s+){3}rg\s+BT\s+/(Folio\d+)\s+\d+\s+Tf\s+$REAL\s+$REAL\s+Td\s+\([^()\\]*\)\s+Tj\s+ET""" +
+        """|(?:$REAL\s+){6}cm\s+/(Folio\d+)\s+Do)\s+Q\s*""",
+)
+
+private class Stamp(val at: Int, val kind: StampKind, val closesFence: Boolean, val group: String, val name: String)
+
+private fun PdfReader.stampsOn(contents: List<PdfObject>): List<Stamp> = contents.mapIndexedNotNull { at, part ->
+    val stream = resolve(part) as? PdfStream ?: return@mapIndexedNotNull null
+    if (stream.data.length > LONGEST_STAMP) return@mapIndexedNotNull null
+    val text = decoded(stream, LONGEST_STAMP)?.toString(Charsets.ISO_8859_1) ?: return@mapIndexedNotNull null
+    val match = STAMP.matchEntire(text) ?: return@mapIndexedNotNull null
+    val (fence, font, picture) = match.destructured
+    val kind = when {
+        font.isNotEmpty() -> StampKind.NUMBERS
+        else -> {
+            val mark = nameOf(stream.dictionary[STAMP_KEY])
+            StampKind.entries.firstOrNull { it.mark == mark } ?: StampKind.PICTURE
+        }
+    }
+    val group = if (font.isNotEmpty()) "Font" else "XObject"
+    Stamp(at, kind, fence.isNotEmpty(), group, font.ifEmpty { picture })
+}
+
+/** For each kind of thing Folio has drawn on this file, the number of pages that carry it. */
+fun PdfReader.folioStamps(): Map<StampKind, Int> {
+    val counts = HashMap<StampKind, Int>()
+    for (page in pages()) {
+        for (kind in stampsOn(contentsOf(page)).map { it.kind }.toSet()) counts.merge(kind, 1, Int::plus)
+    }
+    return StampKind.entries.filter { it in counts }.associateWith { counts.getValue(it) }
+}
+
+/** Takes the named kinds off every page, and says how many pages changed. */
+fun PdfReader.removeStamps(kinds: Set<StampKind>): Int {
+    var changed = 0
+    for (page in pages()) {
+        val contents = contentsOf(page)
+        val going = stampsOn(contents).filter { it.kind in kinds }
+        if (going.isEmpty()) continue
+        changed++
+        val resources = PdfDictionary(LinkedHashMap(page.resources.entries))
+        val kept = ArrayList<PdfObject>(contents)
+        // From the back, so that the places of the earlier ones stay right.
+        for (stamp in going.asReversed()) {
+            if (stamp.closesFence) kept[stamp.at] = plainStream("\nQ\n") else kept.removeAt(stamp.at)
+            val names = PdfDictionary(LinkedHashMap(dictionaryOf(resources[stamp.group])?.entries ?: emptyMap()))
+            names.remove(stamp.name)
+            resources[stamp.group] = names
+        }
+        page.dictionary["Resources"] = resources
+        page.dictionary["Contents"] = PdfArray(kept)
+    }
+    return changed
 }
 
 // ------------------------------------------------------------------ page numbers
@@ -143,7 +231,7 @@ fun PdfReader.numberPages(indices: IntArray, style: NumberStyle) {
         }
         // The base line; digits stand about 0.72 of the size above it.
         val y = if (style.place.top) page.shownHeight - style.margin - style.size * 0.72 else style.margin.toDouble()
-        drawOver(page, "Font", font) { name ->
+        drawOver(page, StampKind.NUMBERS, "Font", font) { name ->
             "${pdfReal(red)} ${pdfReal(green)} ${pdfReal(blue)} rg\n" +
                 "BT /$name ${style.size} Tf ${pdfReal(x)} ${pdfReal(y)} Td ($text) Tj ET"
         }
@@ -195,10 +283,15 @@ class Placement(
 }
 
 /** Draws [picture] on each of the pages named by [indices], where [place] says for that page. */
-fun PdfReader.stampPicture(indices: IntArray, picture: PdfReference, place: (PdfPage) -> Placement) {
+fun PdfReader.stampPicture(
+    indices: IntArray,
+    picture: PdfReference,
+    stamp: StampKind,
+    place: (PdfPage) -> Placement,
+) {
     val all = pages()
     for (index in indices) {
         val page = all.getOrNull(index) ?: continue
-        drawOver(page, "XObject", picture) { name -> "${matrix(place(page).matrix())} cm\n/$name Do" }
+        drawOver(page, stamp, "XObject", picture) { name -> "${matrix(place(page).matrix())} cm\n/$name Do" }
     }
 }

@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tbtechs.folioreader.doc.DocumentOpener
@@ -15,7 +16,9 @@ import com.tbtechs.folioreader.engine.ImagePdf
 import com.tbtechs.folioreader.tools.Margin
 import com.tbtechs.folioreader.tools.MergeModel
 import com.tbtechs.folioreader.tools.OrganizeModel
+import com.tbtechs.folioreader.tools.PagePicturesModel
 import com.tbtechs.folioreader.tools.PageSize
+import com.tbtechs.folioreader.tools.Picked
 import com.tbtechs.folioreader.tools.PicturesModel
 import com.tbtechs.folioreader.tools.Quality
 import com.tbtechs.folioreader.tools.Stage
@@ -180,6 +183,47 @@ class ToolsTest {
     }
 
     @Test
+    fun organizeAddsPagesFromAPdfAPictureAndBlank() = runBlocking {
+        val source = makePdf("two.pdf", listOf(200, 210))
+        val other = makePdf("other.pdf", listOf(250, 260))
+        val picture = File(folder, "picture.png")
+        val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.RED)
+        picture.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val model = OrganizeModel(application)
+        model.choose(source)
+        model.state.await { it.stage == Stage.Editing }
+        suspend fun added(count: Int) = model.state.await { !it.adding && it.pages.size == count }
+
+        // After the selected page.
+        model.toggle(0)
+        model.addPdf(other)
+        added(4)
+        assertEquals(listOf(0, 2, 3, 1), model.state.value.pages.map { it.source })
+        // The added pages are the ones selected now, so the next goes after them.
+        model.addBlank()
+        added(5)
+        model.selectNone()
+        model.addPicture(Uri.fromFile(picture))
+        added(6)
+
+        model.save("Folio insert test", onlySelected = false)
+        val all = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        // The blank page is as large as the one before it; the square picture's page is as long as A4.
+        assertEquals(listOf(200, 250, 260, 260, 210, 842), widths(all))
+        model.dismissWork()
+
+        // Undoing everything that was added leaves the file as it was.
+        model.undo()
+        model.undo()
+        model.undo()
+        assertEquals(listOf(0, 1), model.state.value.pages.map { it.source })
+        model.save("Folio insert undone", onlySelected = false)
+        assertEquals(listOf(200, 210), widths(saved(model.work.await { it is Work.Done || it is Work.Failed })))
+        model.reset()
+    }
+
+    @Test
     fun organizeAsksForAPasswordAndTakesIt() = runBlocking {
         val encrypted = File(folder, "locked.pdf")
         InstrumentationRegistry.getInstrumentation().context.assets.open("encrypted.pdf").use { input ->
@@ -295,6 +339,39 @@ class ToolsTest {
     fun bigPhotosKeepTheirOrientationWhenScaledDown() {
         // Larger than the Small setting allows, so the picture is decoded and written again.
         checkOrientations(3000, 2000, Quality.SMALL)
+    }
+
+    @Test
+    fun aPhotoComesOutOfAPdfByteForByte() = runBlocking {
+        val file = File(folder, "photo.jpg")
+        jpegOf(quadrants(400, 300), file)
+        val pdf = convertOne(file, Quality.HIGH)
+        val model = PagePicturesModel(application)
+        model.open(pdf)
+        model.source.await { it is Picked.Ready }
+        model.change { it.copy(inside = true) }
+        model.save("Folio taken picture")
+        val out = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        val data = context.contentResolver.openInputStream(out)!!.use { it.readBytes() }
+        assertTrue("${data.size} bytes, the photo had ${file.length()}", data.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun aPhotoFromTheCameraBecomesAPage() = runBlocking {
+        val model = PicturesModel(application)
+        val file = model.newPhoto()
+        // The camera app writes through an address like this one.
+        val address = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        context.contentResolver.openOutputStream(address)!!.use {
+            quadrants(600, 400).compress(Bitmap.CompressFormat.JPEG, 90, it)
+        }
+        model.addPhoto(file)
+        model.items.await { it.size == 1 }
+        model.create("Folio camera test")
+        val pdf = saved(model.work.await { it is Work.Done || it is Work.Failed })
+        assertEquals(1, widths(pdf).size)
+        model.reset()
+        assertTrue("the photo was left behind", !file.exists())
     }
 
     @Test
