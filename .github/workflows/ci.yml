@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [reader-overhaul]
+    branches: [polish-0.0.2]
   pull_request:
   workflow_dispatch:
 

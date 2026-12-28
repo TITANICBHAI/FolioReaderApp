@@ -11,6 +11,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tbtechs.folioreader.data.ThemeChoice
+import com.tbtechs.folioreader.reader.ReaderActivity
 import com.tbtechs.folioreader.tools.CompressModel
 import com.tbtechs.folioreader.tools.Estimate
 import com.tbtechs.folioreader.tools.PdfToWordModel
@@ -133,6 +135,46 @@ class ScreensTest {
 
             show(Tool.REMOVE_STAMPS)
             shoot("screen-take-off")
+        }
+        folder.deleteRecursively()
+    }
+
+    @Test
+    fun theReaderFilesAndSettingsCanBeLookedAt() {
+        val folder = File(context.cacheDir, "screens-files").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        fun copy(asset: String, name: String) = File(folder, name).also { file ->
+            instrumentation.context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
+        }
+        val report = copy("basic.pdf", "Annual report.pdf")
+        val notes = copy("layout.docx", "Meeting notes.docx")
+        val slides = copy("render.pptx", "Project plan.pptx")
+        for ((file, shot) in listOf(slides to null, notes to null, report to "screen-reader")) {
+            ActivityScenario.launch<ReaderActivity>(ReaderActivity.intent(context, Uri.fromFile(file), file.name)).use {
+                if (shot == null) Thread.sleep(2000) else shoot(shot)
+            }
+        }
+
+        val store = context.folio.settings
+        val before = store.settings.value.theme
+        try {
+            for ((theme, suffix) in listOf(ThemeChoice.LIGHT to "", ThemeChoice.DARK to "-dark")) {
+                store.update { it.copy(theme = theme) }
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    fun show(tab: Tab) = scenario.onActivity {
+                        ViewModelProvider(it)[MainModel::class.java].tab.value = tab
+                    }
+                    shoot("screen-files$suffix")
+                    show(Tab.SETTINGS)
+                    shoot("screen-settings$suffix")
+                    show(Tab.TOOLS)
+                    shoot("screen-tools-theme$suffix")
+                }
+            }
+        } finally {
+            store.update { it.copy(theme = before) }
         }
         folder.deleteRecursively()
     }
